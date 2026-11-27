@@ -42,7 +42,9 @@
 
 ### Що вміє
 
-- **3D-полиця.** Перетягуйте книжки між полицями, обирайте колір палітурки й зрізу сторінок, ставте власні обкладинки, міняйте тему полиці.
+- **3D-шафа з широкими полицями.** Шафу можна розтягнути за бічну стінку чи кришку (ширше — довші полиці, вище — більше полиць), поставити перегородки там, де потрібно, і підписати кожну секцію на латунній табличці. Зміни робляться затисканням мишею з круглим прогресом, тож випадкове клацання нічого не зіпсує.
+- **Кімната довкола.** Стіна з 15 варіантами шпалер (дамаск, лілеї, смуги, ар-деко, цегла…), плінтус і дерев'яна підлога.
+- **Ваші книжки.** Перетягуйте книжки між полицями й секціями, обирайте колір палітурки й зрізу сторінок, ставте власні обкладинки, міняйте тему шафи.
 - **Читання за столом.** Розворот на дві сторінки, гортання в 3D, закладка зі змістом. Програма пам'ятає, де ви зупинилися.
 - **Друкарська верстка.** Переноси слів, курсив і напівжирний, примітки внизу сторінки, титули й ілюстрації на всю сторінку.
 - **Майже будь-які книжки:** EPUB, PDF, FB2, MOBI/AZW3, TXT, HTML, DOCX і CBZ.
@@ -78,7 +80,7 @@ npm run electron:build   # інсталятор у release\
 1. Змініть `version` у `package.json` і закомітьте.
 2. Поставте тег і запуште його: `git tag v1.2.3` → `git push origin v1.2.3`.
 3. GitHub Actions («Release») збере інсталятор і прикріпить `Ovid-Reader-Setup-1.2.3.exe` та `latest.yml` до **чернетки** випуску.
-4. Перегляньте чернетку, додайте опис і натисніть **Publish release**. Встановлені програми запропонують оновлення.
+4. Відкрийте **саме цю чернетку** (олівець на записі з позначкою Draft, а не «Draft a new release»), додайте опис і натисніть **Publish release**. Встановлені програми запропонують оновлення.
 
 ### Подяки та ліцензія
 
@@ -94,7 +96,9 @@ Ovid Reader створено на основі [OVID](https://github.com/Gabriel
 
 ### Features
 
-- **3D bookshelf.** Drag books between shelves, pick the binding and page-edge colours, set your own covers, switch the shelf theme.
+- **3D bookcase with wide shelves.** Stretch it by a side or the top (wider means longer shelves, taller means more shelves), put dividers wherever you need them and name every section on a brass plaque. Changes take a press-and-hold with a round progress ring, so a stray click never changes anything.
+- **A room around it.** A wall with 15 wallpapers to choose from (damask, fleur-de-lis, stripes, art deco, brick…), a skirting board and a wooden floor.
+- **Your books.** Drag books between shelves and sections, pick the binding and page-edge colours, set your own covers, switch the bookcase theme.
 - **Reading at the desk.** Two-page spread, 3D page turning, a contents bookmark. The app remembers where you stopped.
 - **Print-like typesetting.** Hyphenation, italics and bold, footnotes at the bottom of the page, full-page title pages and illustrations.
 - **Almost any book:** EPUB, PDF, FB2, MOBI/AZW3, TXT, HTML, DOCX and CBZ.
@@ -130,7 +134,7 @@ If `electron-builder` complains about a `symbolic link` on Windows, turn on Deve
 1. Bump `version` in `package.json` and commit.
 2. Tag and push: `git tag v1.2.3` → `git push origin v1.2.3`.
 3. GitHub Actions (“Release”) builds the installer and attaches `Ovid-Reader-Setup-1.2.3.exe` and `latest.yml` to a **draft** release.
-4. Review the draft, add notes and press **Publish release**. Installed apps will offer the update.
+4. Open **that draft** (the pencil on the entry marked Draft, not "Draft a new release"), add notes and press **Publish release**. Installed apps will offer the update.
 
 ### Credits and license
 

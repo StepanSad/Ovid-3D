@@ -809,3 +809,138 @@
     padding-right: 24px;
   }
 }
+/* Затиснення мишею: кругле кільце прогресу біля курсора (час — у holdGesture.ts) */
+.closet3d-hold {
+  position: fixed;
+  z-index: 60;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
+  pointer-events: none;
+  color: #fff6e2;
+  opacity: 0;
+  transform: scale(0.6);
+  animation: closet3d-hold-appear 140ms ease-out var(--hold-delay) forwards;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+}
+.closet3d-hold svg {
+  display: block;
+  overflow: visible;
+}
+.closet3d-hold-track {
+  fill: rgba(20, 14, 10, 0.55);
+  stroke: rgba(255, 246, 226, 0.28);
+  stroke-width: 4;
+}
+.closet3d-hold-fill {
+  fill: none;
+  stroke: #e9c46a;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dashoffset: var(--hold-c);
+  animation: closet3d-hold-fill var(--hold-fill) linear var(--hold-delay) forwards;
+}
+.closet3d-hold-glyph {
+  opacity: 0.92;
+}
+.closet3d-hold--done {
+  opacity: 1;
+  transform: scale(1);
+  animation: closet3d-hold-pop 260ms ease-out forwards;
+}
+.closet3d-hold--done .closet3d-hold-fill {
+  animation: none;
+  stroke-dashoffset: 0;
+}
+.closet3d-hold--fail {
+  opacity: 1;
+  transform: scale(1);
+  animation: closet3d-hold-shake 380ms ease-in-out;
+}
+.closet3d-hold--fail .closet3d-hold-fill {
+  animation: none;
+  stroke-dashoffset: 0;
+  stroke: #d9534f;
+}
+.closet3d-hold-msg {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(28, 18, 12, 0.92);
+  color: #fff3dc;
+  font: 600 12px/1.25 'Literata', Georgia, serif;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+@keyframes closet3d-hold-appear {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes closet3d-hold-fill {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes closet3d-hold-pop {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+@keyframes closet3d-hold-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+/* Підказка при наведенні на зони шафи */
+.closet3d-hint {
+  position: fixed;
+  z-index: 55;
+  transform: translate(14px, 18px);
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(28, 18, 12, 0.88);
+  color: #fff3dc;
+  font: 500 12px/1.3 'Literata', Georgia, serif;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  animation: closet3d-hint-in 160ms ease-out;
+}
+@keyframes closet3d-hint-in {
+  from {
+    opacity: 0;
+    transform: translate(14px, 24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .closet3d-hold,
+  .closet3d-hold--done,
+  .closet3d-hold--fail,
+  .closet3d-hint {
+    animation-duration: 1ms;
+  }
+}

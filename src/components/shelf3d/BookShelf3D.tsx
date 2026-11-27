@@ -7,36 +7,39 @@ import React, {
 } from 'react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Canvas, useFrame, useThree, ThreeEvent } from '@react-three/fiber';
 import { db, BookRecord, loadBookWithData } from '../../db';
 import { useI18n } from '../../i18n';
 import {
   Book,
   ShelfMoveTarget,
-  ShelfSlot,
   ShelfUploadTarget,
   UserBookProgress,
   TranslationProgress,
 } from './types';
 import {
-  BAY_PITCH,
   BOOK_DEPTH,
   BOOK_GAP,
   BOOK_HEIGHT,
   DEFAULT_SPINE_RATIO,
-  DIVIDER_T,
-  DropTarget,
-  PlacedShelfLabel,
-  ROW_HEIGHT,
-  ShelfLayout,
   clampSpineRatio,
-  layoutBooks,
   pickMostRecentRead,
-  bookFocusPoint,
-  resolveDropTarget,
-  rowYCenters,
 } from './layout';
+import {
+  FLOOR_Y,
+  layoutCloset,
+  resolveClosetDrop,
+  type BookMove,
+  type ClosetDropTarget,
+  type ClosetLayout,
+  type ClosetPlaque,
+  type ClosetState,
+  type ClosetUploadTarget,
+} from './closet';
+import { Bookcase, ShelfPlaque, getStudioEnvMap, type HoldStart, type HoverKind } from './Closet3D';
+import { Room3D } from './Room3D';
+import { HoldRing, HoverHint } from './HoldRing';
+import { useClosetEditing } from './useClosetEditing';
 import {
   averageColor,
   makeCoverCanvas,
@@ -48,40 +51,22 @@ import {
   makeUploadGhostCanvas,
   SpineEnd,
 } from './fallbackTextures';
-import {
-  makeCavityShadeCanvas,
-  makeNeutralPanelCanvas,
-  makeNeutralWoodCanvas,
-  seededRandom,
-} from './woodTexture';
-import {
-  getShelfTheme,
-  loadShelfThemePref,
-  type ShelfSurface,
-  type ShelfStructure,
-} from './shelfThemes';
+import { seededRandom } from './woodTexture';
+import { getShelfTheme, loadShelfThemePref } from './shelfThemes';
 import { ReadingDesk3D } from './ReadingDesk3D';
 import { parseFullEpub, LAYOUT_VERSION } from './useBookPages';
-import { makeBoxWorldUV } from './boxUV';
 import { CONTACT_SHADOW_OPACITY, getContactShadowTexture } from './contactShadow';
 import { isPdfBuffer } from '../../utils/fileFormat';
 import './BookShelf3D.css';
 
-const studioEnvCache = new WeakMap<THREE.WebGLRenderer, THREE.Texture>();
-function getStudioEnvMap(gl: THREE.WebGLRenderer): THREE.Texture {
-  let tex = studioEnvCache.get(gl);
-  if (!tex) {
-    const pmrem = new THREE.PMREMGenerator(gl);
-    tex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
-    studioEnvCache.set(gl, tex);
-  }
-  return tex;
-}
-
 export interface BookShelf3DProps {
   books: Book[];
-  shelfSlots: ShelfSlot[];
+  /** Шафа з широкими полицями (межі, полиці, перегородки, підписи секцій). */
+  closet: ClosetState;
+  /** Нова форма шафи разом із переміщеннями книжок між секціями. */
+  onClosetChange?: (closet: ClosetState, moves: BookMove[]) => void;
+  /** Шпалери на стіні за шафою (wallpapers.ts). */
+  wallpaper: string;
   shelfTheme?: string;
   loading: boolean;
   showProgress: boolean;
@@ -98,7 +83,6 @@ export interface BookShelf3DProps {
     target: ShelfMoveTarget,
     insertIndex: number
   ) => void;
-  onSaveSlotLabel?: (slotId: number, label: string) => Promise<boolean>;
   onReadingStateChange?: (isReading: boolean) => void;
   onProgressChange?: (bookUuid: string, progress: number) => void;
 }
@@ -110,8 +94,12 @@ const RIBBON_RED = '#a63d2b';
 const MIN_ZOOM = 2.5;
 const FOCUSED_MIN_ZOOM = 4.4;
 const OPEN_FOCUS_BIAS = 0.6;
-const SHELF_LABEL_HEIGHT = 0.084;
-const SHELF_LABEL_FONT = '900 58px Arial, Helvetica, sans-serif';
+/** Скільки стіни видно довкола шафи, коли її віддалити повністю. */
+const ROOM_MARGIN_X = 1.6;
+const ROOM_MARGIN_TOP = 1.0;
+/** Скільки підлоги видно під шафою. */
+const FLOOR_REVEAL = 0.9;
+const MAX_ROOM_ZOOM = 46;
 
 function makeNeutralCanvas(w = 16, h = 16): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -122,57 +110,6 @@ function makeNeutralCanvas(w = 16, h = 16): HTMLCanvasElement {
     ctx.fillStyle = '#4a3f34';
     ctx.fillRect(0, 0, w, h);
   }
-  return c;
-}
-
-function makeShelfLabelCanvas(text: string): HTMLCanvasElement {
-  const measureCanvas = document.createElement('canvas');
-  const measureCtx = measureCanvas.getContext('2d');
-  const textWidth = (() => {
-    if (!measureCtx) return 520;
-    measureCtx.font = SHELF_LABEL_FONT;
-    return Math.ceil(measureCtx.measureText(text).width);
-  })();
-
-  const c = document.createElement('canvas');
-  c.width = Math.max(780, textWidth + 150);
-  c.height = 132;
-  const ctx = c.getContext('2d');
-  if (!ctx) return c;
-
-  ctx.clearRect(0, 0, c.width, c.height);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
-  ctx.fillRect(30, 11, c.width - 60, 116);
-
-  ctx.fillStyle = '#11100e';
-  ctx.fillRect(20, 4, c.width - 40, 116);
-  ctx.fillStyle = '#24211d';
-  ctx.fillRect(20, 4, c.width - 40, 18);
-  ctx.fillStyle = '#050504';
-  ctx.fillRect(20, 107, c.width - 40, 13);
-  ctx.fillRect(20, 4, 20, 116);
-  ctx.fillRect(c.width - 40, 4, 20, 116);
-
-  ctx.fillStyle = '#f6f4ed';
-  ctx.fillRect(48, 30, c.width - 96, 64);
-  ctx.strokeStyle = '#d0cabd';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(48, 30, c.width - 96, 64);
-
-  const noise = seededRandom(`shelf-label-${text}`);
-  ctx.globalAlpha = 0.1;
-  for (let i = 0; i < 1200; i++) {
-    const v = 120 + Math.floor(noise() * 80);
-    ctx.fillStyle = `rgb(${v}, ${v}, ${v})`;
-    ctx.fillRect(48 + noise() * (c.width - 96), 30 + noise() * 64, 1, 1);
-  }
-  ctx.globalAlpha = 1;
-
-  ctx.fillStyle = '#050505';
-  ctx.font = SHELF_LABEL_FONT;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, c.width / 2, 63);
   return c;
 }
 
@@ -237,73 +174,6 @@ function useArtTexture(
   return loaded ?? neutral ?? fallback;
 }
 
-function ShelfLabel({ label, y, editable, hidden, onEdit, dragDist }: any) {
-  const [hovered, setHovered] = useState(false);
-  const materialRef = useRef<THREE.MeshBasicMaterial>(null);
-  const isGhost = !label.text;
-
-  const art = useMemo(() => {
-    const canvas = makeShelfLabelCanvas(label.text);
-    const t = new THREE.CanvasTexture(canvas);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return { texture: t, width: SHELF_LABEL_HEIGHT * (canvas.width / canvas.height) };
-  }, [label.text]);
-  useEffect(() => () => art.texture.dispose(), [art]);
-
-  useEffect(() => {
-    if (hidden) setHovered(false);
-  }, [hidden]);
-
-  useEffect(() => {
-    if (!editable || hidden) return;
-    document.body.style.cursor = hovered ? 'pointer' : '';
-    return () => {
-      document.body.style.cursor = '';
-    };
-  }, [hovered, editable, hidden]);
-
-  useFrame((_, delta) => {
-    const m = materialRef.current;
-    if (!m) return;
-    const target = isGhost ? (hovered ? 1 : 0.5) : (hovered && editable ? 0.82 : 1);
-    m.opacity += (target - m.opacity) * (1 - Math.exp(-delta * 10));
-  });
-
-  const handleClick = useCallback(
-    (e: ThreeEvent<MouseEvent>) => {
-      if (!editable || !onEdit) return;
-      e.stopPropagation();
-      if (dragDist.current > 12) return;
-      onEdit(label);
-    },
-    [editable, onEdit, label, dragDist]
-  );
-
-  return (
-    <group>
-      <mesh position={[label.left + art.width / 2, y, BOOK_DEPTH / 2 + 0.15]} renderOrder={5}>
-        <meshBasicMaterial ref={materialRef} map={art.texture} transparent opacity={isGhost ? 0 : 1} depthWrite={false} toneMapped={false} />
-        <planeGeometry args={[art.width, SHELF_LABEL_HEIGHT]} />
-      </mesh>
-      {editable && !hidden && (
-        <mesh
-          position={[label.left + art.width / 2, y - SHELF_LABEL_HEIGHT / 2, BOOK_DEPTH / 2 + 0.16]}
-          onClick={handleClick}
-          onPointerOver={(e) => {
-            e.stopPropagation();
-            setHovered(true);
-          }}
-          onPointerOut={() => setHovered(false)}
-        >
-          <planeGeometry args={[art.width * 1.15, SHELF_LABEL_HEIGHT * 2]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-        </mesh>
-      )}
-    </group>
-  );
-}
-
 function BookMesh({
   book,
   position,
@@ -325,6 +195,9 @@ function BookMesh({
   dragWorldPos,
   dragShift,
   onDragEnd,
+  row,
+  onHoldStart,
+  isClickBlocked,
 }: any) {
   const { camera, gl } = useThree();
   const group = useRef<THREE.Group>(null);
@@ -358,7 +231,7 @@ function BookMesh({
   const ndcScratch = useMemo(() => new THREE.Vector2(), []);
   const hitScratch = useMemo(() => new THREE.Vector3(), []);
   const dragStart = useRef<{ x: number; y: number; pointerId: number; moved: boolean } | null>(null);
-  const lastCandidate = useRef<DropTarget | null>(null);
+  const lastCandidate = useRef<ClosetDropTarget | null>(null);
   const lastShiftKey = useRef<string | null>(null);
   const justDragged = useRef(false);
 
@@ -369,7 +242,9 @@ function BookMesh({
     (e.target as Element).setPointerCapture?.(e.pointerId);
     dragStart.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId, moved: false };
     dragPointerId.current = e.pointerId;
-  }, [draggable, processing, dragPointerId, isModalOpen]);
+    // Затиснути книжку, не рухаючи мишу, — перегородка поруч із нею (рух скасовує й перетворюється на перетягування)
+    onHoldStart?.(e, 'add-divider', { row, x: e.point.x });
+  }, [draggable, processing, dragPointerId, isModalOpen, onHoldStart, row]);
 
   const handlePointerMove = useCallback((e: ThreeEvent<PointerEvent>) => {
     if (isModalOpen) return;
@@ -390,10 +265,10 @@ function BookMesh({
     if (!raycaster.ray.intersectPlane(dragPlane, hitScratch)) return;
     dragWorldPos.current.set(hitScratch.x, hitScratch.y, BOOK_DEPTH / 2 + 0.4);
 
-    const candidate = resolveDropTarget(hitScratch.x, hitScratch.y, layout, book.uuid);
+    const candidate = resolveClosetDrop(hitScratch.x, hitScratch.y, layout, book.uuid);
     lastCandidate.current = candidate;
 
-    const shiftKey = candidate ? `${candidate.rowCoord}:${candidate.colCoord}:${candidate.insertIndex}` : null;
+    const shiftKey = candidate ? `${candidate.row}:${candidate.sectionId}:${candidate.insertIndex}` : null;
     if (shiftKey !== lastShiftKey.current) {
       lastShiftKey.current = shiftKey;
       if (candidate) {
@@ -623,6 +498,7 @@ function BookMesh({
           if (isModalOpen) return;
           e.stopPropagation();
           if (dragDist.current > 12) return;
+          if (isClickBlocked?.()) return;
           if (justDragged.current) {
             justDragged.current = false;
             return;
@@ -661,9 +537,21 @@ function BookMesh({
   );
 }
 
-function UploadPlaceholder({ target, y, hidden, onUpload, dragDist, themeId }: any) {
+interface UploadPlaceholderProps {
+  target: ClosetUploadTarget;
+  hidden: boolean;
+  onUpload: (target: ShelfUploadTarget) => void;
+  dragDist: React.MutableRefObject<number>;
+  themeId: string;
+  onHoldStart?: HoldStart;
+  onHoverKind?: HoverKind;
+  isClickBlocked: () => boolean;
+}
+
+function UploadPlaceholder({ target, hidden, onUpload, dragDist, themeId, onHoldStart, onHoverKind, isClickBlocked }: UploadPlaceholderProps) {
   const [hovered, setHovered] = useState(false);
   const bookHeight = BOOK_HEIGHT * 0.94;
+  const y = target.y;
   const shelfY = y - (BOOK_HEIGHT - bookHeight) / 2;
   const geometry = useMemo(() => new RoundedBoxGeometry(target.width, bookHeight, BOOK_DEPTH, 2, 0.02), [target.width, bookHeight]);
   useEffect(() => () => geometry.dispose(), [geometry]);
@@ -682,13 +570,28 @@ function UploadPlaceholder({ target, y, hidden, onUpload, dragDist, themeId }: a
         position={[target.hitX, y, BOOK_DEPTH / 2 + 0.1]}
         onPointerOver={(e) => {
           e.stopPropagation();
-          if (!hidden) setHovered(true);
+          if (!hidden) {
+            setHovered(true);
+            onHoverKind?.('add-divider', e);
+          }
         }}
-        onPointerOut={() => setHovered(false)}
+        onPointerMove={(e) => {
+          if (!hidden) onHoverKind?.('add-divider', e);
+        }}
+        onPointerOut={() => {
+          setHovered(false);
+          onHoverKind?.(null);
+        }}
+        onPointerDown={(e) => {
+          if (hidden || e.button !== 0) return;
+          e.stopPropagation();
+          // Коротке клацання — нова книжка; затиснути — перегородка в цьому місці полиці
+          onHoldStart?.(e, 'add-divider', { row: target.row, x: e.point.x });
+        }}
         onClick={(e) => {
           e.stopPropagation();
-          if (hidden || dragDist.current > 12) return;
-          onUpload({ shelfSlotId: target.shelfSlotId, row: target.rowCoord, col: target.colCoord, label: target.label ?? null });
+          if (hidden || dragDist.current > 12 || isClickBlocked()) return;
+          onUpload({ shelfSlotId: null, row: target.row, col: target.sectionId, label: null });
         }}
       >
         <boxGeometry args={[target.hitWidth, BOOK_HEIGHT, 0.16]} />
@@ -707,284 +610,7 @@ function UploadPlaceholder({ target, y, hidden, onUpload, dragDist, themeId }: a
   );
 }
 
-function lerpSurface(mat: THREE.MeshStandardMaterial, target: ShelfSurface, targetColor: THREE.Color, k: number) {
-  mat.color.lerp(targetColor, k);
-  mat.roughness += (target.roughness - mat.roughness) * k;
-  mat.metalness += (target.metalness - mat.metalness) * k;
-}
-
-function Bookcase({ totalRows, totalCols, slotLabels, onEditLabel, labelsHidden, dragDist, themeId }: any) {
-  const rows = rowYCenters(totalRows);
-  const width = totalCols * BAY_PITCH + DIVIDER_T;
-  const boardT = 0.09;
-  const depth = BOOK_DEPTH + 0.3;
-  const headroom = 0.18;
-  const topY = rows[0] + BOOK_HEIGHT / 2 + headroom;
-  const bottomY = rows[rows.length - 1] - BOOK_HEIGHT / 2 - boardT;
-  const height = topY - bottomY;
-  const midY = (topY + bottomY) / 2;
-
-  const dividerXs = useMemo(() => {
-    const xs: number[] = [];
-    for (let i = 1; i < totalCols; i++) xs.push((i - totalCols / 2) * BAY_PITCH);
-    return xs;
-  }, [totalCols]);
-
-  // Волокна дерева: UV геометрії вже в світових одиницях (див. boxUV.ts), тож текстура повторюється без розтягування
-  const maxAniso = useThree((st) => st.gl.capabilities.getMaxAnisotropy());
-  const boardTex = useMemo(() => {
-    const t = new THREE.CanvasTexture(makeNeutralWoodCanvas('ovid-boards'));
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = maxAniso;
-    return t;
-  }, [maxAniso]);
-  const sideTex = useMemo(() => {
-    const t = new THREE.CanvasTexture(makeNeutralWoodCanvas('ovid-sides'));
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = maxAniso;
-    return t;
-  }, [maxAniso]);
-  const backTex = useMemo(() => {
-    const t = new THREE.CanvasTexture(makeNeutralPanelCanvas('ovid-back'));
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = maxAniso;
-    return t;
-  }, [maxAniso]);
-  useEffect(() => {
-    backTex.repeat.set(width / 3.2, (height + boardT) / 3.2);
-  }, [backTex, width, height, boardT]);
-
-  // Геометрія з UV у світових одиницях. Дошки трохи виступають уперед відносно стійок: інакше їхні передні грані
-  // лежали б в одній площині зі стійками й у кутах «билися» (z-fighting) — звідси смуги й шви на з'єднаннях.
-  const BOARD_FRONT_PROTRUDE = 0.012;
-  const boardGeo = useMemo(() => makeBoxWorldUV(width, boardT, depth + BOARD_FRONT_PROTRUDE), [width, boardT, depth]);
-  const sideGeo = useMemo(() => makeBoxWorldUV(0.18, height + boardT, depth, { vertical: true }), [height, boardT, depth]);
-  const dividerGeo = useMemo(
-    () => makeBoxWorldUV(DIVIDER_T, height + boardT, depth - 0.06, { vertical: true }),
-    [height, boardT, depth]
-  );
-  const cavityTex = useMemo(() => new THREE.CanvasTexture(makeCavityShadeCanvas()), []);
-
-  const initialThemeRef = useRef(getShelfTheme(loadShelfThemePref()).structure);
-  const grainUniform = useRef({ value: initialThemeRef.current.grain });
-  const gl = useThree((s) => s.gl);
-  const envMap = useMemo(() => getStudioEnvMap(gl), [gl]);
-
-  const caseMats = useMemo(() => {
-    const init = getShelfTheme(loadShelfThemePref());
-    const make = (s: ShelfSurface, map: THREE.Texture) => {
-      const mat = new THREE.MeshStandardMaterial({
-        map,
-        color: s.color,
-        roughness: s.roughness,
-        metalness: s.metalness,
-        envMap,
-        envMapIntensity: init.structure.chrome * 0.5,
-      });
-      mat.onBeforeCompile = (shader) => {
-        shader.uniforms.uGrainMix = grainUniform.current;
-        shader.fragmentShader =
-          'uniform float uGrainMix;\n' +
-          shader.fragmentShader.replace(
-            '#include <map_fragment>',
-            `#ifdef USE_MAP
-              vec4 sampledDiffuseColor = texture2D( map, vMapUv );
-              sampledDiffuseColor.rgb = mix( vec3(1.0), sampledDiffuseColor.rgb, uGrainMix );
-              diffuseColor *= sampledDiffuseColor;
-            #endif`
-          );
-      };
-      return mat;
-    };
-    return {
-      board: make(init.board, boardTex),
-      side: make(init.side, sideTex),
-      back: make(init.back, backTex),
-      plainBack: new THREE.MeshStandardMaterial({ color: init.back.color, roughness: init.back.roughness, metalness: init.back.metalness, transparent: true, opacity: init.structure.plainBack, depthWrite: false }),
-      chrome: new THREE.MeshStandardMaterial({ color: '#eef2f6', roughness: 0.16, metalness: 0.92, envMap, envMapIntensity: 1.1, transparent: true, opacity: init.structure.chrome }),
-    };
-  }, [boardTex, sideTex, backTex, envMap]);
-
-  const themeTargets = useMemo(() => {
-    const th = getShelfTheme(themeId);
-    return {
-      theme: th,
-      board: new THREE.Color(th.board.color),
-      side: new THREE.Color(th.side.color),
-      back: new THREE.Color(th.back.color),
-    };
-  }, [themeId]);
-
-  const structRef = useRef<ShelfStructure>({ ...getShelfTheme(loadShelfThemePref()).structure });
-  const boardMeshes = useRef<THREE.Mesh[]>([]);
-  const sideMeshes = useRef<THREE.Mesh[]>([]);
-  const chromeGroup = useRef<THREE.Group>(null);
-  boardMeshes.current = [];
-  sideMeshes.current = [];
-
-  useFrame((_, delta) => {
-    const k = 1 - Math.exp(-delta * 3.5);
-    const { theme } = themeTargets;
-    lerpSurface(caseMats.board, theme.board, themeTargets.board, k);
-    lerpSurface(caseMats.side, theme.side, themeTargets.side, k);
-    lerpSurface(caseMats.back, theme.back, themeTargets.back, k);
-    caseMats.plainBack.color.copy(caseMats.back.color);
-
-    const s = structRef.current;
-    const st = theme.structure;
-    s.boardScale += (st.boardScale - s.boardScale) * k;
-    s.sideScale += (st.sideScale - s.sideScale) * k;
-    s.chrome += (st.chrome - s.chrome) * k;
-    s.plainBack += (st.plainBack - s.plainBack) * k;
-    s.grain += (st.grain - s.grain) * k;
-    grainUniform.current.value = s.grain;
-    caseMats.plainBack.opacity = s.plainBack;
-    caseMats.chrome.opacity = s.chrome;
-    if (chromeGroup.current) chromeGroup.current.visible = s.chrome > 0.02;
-
-    const half = (boardT * s.boardScale) / 2;
-    for (const m of boardMeshes.current) {
-      m.scale.y = s.boardScale;
-      m.position.y = m.userData.anchor === 'bottom' ? m.userData.anchorY + half : m.userData.anchorY - half;
-    }
-    for (const m of sideMeshes.current) {
-      m.scale.x = s.sideScale;
-      if (m.userData.sideSign) m.position.x = m.userData.sideSign * (width / 2 - (0.18 * s.sideScale) / 2);
-    }
-  });
-
-  const chromeFrame = useMemo(() => {
-    const steel = getShelfTheme('steel');
-    const xs = [-(width / 2 - 0.09), ...dividerXs, width / 2 - 0.09];
-    const ys = rows.map((y) => y - BOOK_HEIGHT / 2 - (boardT * steel.structure.boardScale) / 2);
-    ys.unshift(topY + (boardT * steel.structure.boardScale) / 2);
-    return { xs, ys, frontZ: depth / 2 - 0.02 };
-  }, [dividerXs, rows, topY, depth, width, boardT]);
-
-  return (
-    <group>
-      <mesh position={[0, midY, -BOOK_DEPTH / 2 - 0.09]} receiveShadow material={caseMats.back}>
-        <boxGeometry args={[width, height + boardT, 0.06]} />
-      </mesh>
-      <mesh position={[0, midY, -BOOK_DEPTH / 2 - 0.055]} material={caseMats.plainBack}>
-        <planeGeometry args={[width, height + boardT]} />
-      </mesh>
-      {[-1, 1].map((side) => (
-        <mesh
-          key={side}
-          ref={(m) => {
-            if (m) {
-              m.userData.sideSign = side;
-              sideMeshes.current.push(m);
-            }
-          }}
-          position={[side * (width / 2 - 0.09), midY + boardT / 2, -0.02]}
-          castShadow
-          receiveShadow
-          material={caseMats.side}
-        >
-          <primitive object={sideGeo} attach="geometry" />
-        </mesh>
-      ))}
-      {dividerXs.map((x) => (
-        <mesh
-          key={`div-${x.toFixed(3)}`}
-          ref={(m) => {
-            if (m) sideMeshes.current.push(m);
-          }}
-          position={[x, midY + boardT / 2, -0.03]}
-          castShadow
-          receiveShadow
-          material={caseMats.side}
-        >
-          <primitive object={dividerGeo} attach="geometry" />
-        </mesh>
-      ))}
-      <mesh
-        ref={(m) => {
-          if (m) {
-            m.userData.anchor = 'bottom';
-            m.userData.anchorY = topY;
-            boardMeshes.current.push(m);
-          }
-        }}
-        position={[0, topY + boardT / 2, -0.02 + BOARD_FRONT_PROTRUDE / 2]}
-        castShadow
-        receiveShadow
-        material={caseMats.board}
-      >
-        <primitive object={boardGeo} attach="geometry" />
-      </mesh>
-      {rows.map((y, i) => (
-        <mesh
-          key={i}
-          ref={(m) => {
-            if (m) {
-              m.userData.anchor = 'top';
-              m.userData.anchorY = y - BOOK_HEIGHT / 2;
-              boardMeshes.current.push(m);
-            }
-          }}
-          position={[0, y - BOOK_HEIGHT / 2 - boardT / 2, -0.02 + BOARD_FRONT_PROTRUDE / 2]}
-          castShadow
-          receiveShadow
-          material={caseMats.board}
-        >
-          <primitive object={boardGeo} attach="geometry" />
-        </mesh>
-      ))}
-      <group ref={chromeGroup} visible={false}>
-        {chromeFrame.ys.map((y, i) => (
-          <mesh key={`ct-h-${i}`} position={[0, y, chromeFrame.frontZ]} rotation={[0, 0, Math.PI / 2]} material={caseMats.chrome}>
-            <cylinderGeometry args={[0.018, 0.018, width - 0.06, 12]} />
-          </mesh>
-        ))}
-        {chromeFrame.xs.map((x, i) => (
-          <mesh key={`ct-v-${i}`} position={[x, midY + boardT / 2, chromeFrame.frontZ]} material={caseMats.chrome}>
-            <cylinderGeometry args={[0.018, 0.018, height + boardT, 12]} />
-          </mesh>
-        ))}
-        {chromeFrame.xs.flatMap((x, xi) =>
-          chromeFrame.ys.map((y, yi) => (
-            <mesh key={`cb-${xi}-${yi}`} position={[x, y, chromeFrame.frontZ]} material={caseMats.chrome}>
-              <sphereGeometry args={[0.032, 16, 12]} />
-            </mesh>
-          ))
-        )}
-      </group>
-      {slotLabels.map((label: any) => {
-        const editable = !!onEditLabel && !label.isPublic && label.slotId !== null;
-        if (!label.text && !editable) return null;
-        return (
-          <ShelfLabel
-            key={label.key}
-            label={label}
-            y={rows[label.row + 1] - BOOK_HEIGHT / 2 - SHELF_LABEL_HEIGHT / 2}
-            editable={editable}
-            hidden={labelsHidden}
-            onEdit={onEditLabel}
-            dragDist={dragDist}
-          />
-        );
-      })}
-      {rows.map((y: number, i: number) => {
-        const ceiling = i === 0 ? topY : rows[i - 1] - BOOK_HEIGHT / 2 - boardT;
-        const floor = y - BOOK_HEIGHT / 2;
-        return (
-          <mesh key={`cavity-${i}`} position={[0, (ceiling + floor) / 2, -BOOK_DEPTH / 2 - 0.05]}>
-            <planeGeometry args={[width - 0.3, ceiling - floor]} />
-            <meshBasicMaterial map={cavityTex} transparent depthWrite={false} />
-          </mesh>
-        );
-      })}
-    </group>
-  );
-}
-
-function ThemeLights({ themeId, caseTop, isReading }: any) {
+function ThemeLights({ themeId, caseTop, centerX, isReading }: any) {
   const ambientRef = useRef<THREE.AmbientLight>(null);
   const keyRef = useRef<THREE.SpotLight>(null);
   const fillRef = useRef<THREE.DirectionalLight>(null);
@@ -1017,12 +643,20 @@ function ThemeLights({ themeId, caseTop, isReading }: any) {
     ease(bounceRef.current, targets.l.bounce, targets.bounce);
   });
 
+  // Шафа може рости в будь-який бік: прожектор світить у її центр, а не в початок координат
+  useEffect(() => {
+    const key = keyRef.current;
+    if (!key) return;
+    key.target.position.set(centerX, (caseTop + FLOOR_Y) / 2, 0);
+    key.target.updateMatrixWorld();
+  }, [centerX, caseTop]);
+
   return (
     <>
       <ambientLight ref={ambientRef} intensity={init.current.ambient.intensity} color={init.current.ambient.color} />
       <spotLight
         ref={keyRef}
-        position={[1.3, caseTop - 0.25, 5.4]}
+        position={[centerX + 1.3, caseTop - 0.25, 5.4]}
         angle={1.15}
         penumbra={0.9}
         decay={0}
@@ -1040,7 +674,7 @@ function ThemeLights({ themeId, caseTop, isReading }: any) {
         shadow-normalBias={0.006}
       />
       <directionalLight ref={fillRef} position={[-4, 1.2, 3.5]} intensity={init.current.fill.intensity} color={init.current.fill.color} />
-      <pointLight ref={bounceRef} position={[0, -0.4, 4.5]} decay={0} intensity={init.current.bounce.intensity} color={init.current.bounce.color} />
+      <pointLight ref={bounceRef} position={[centerX, -0.4, 4.5]} decay={0} intensity={init.current.bounce.intensity} color={init.current.bounce.color} />
     </>
   );
 }
@@ -1069,39 +703,69 @@ function ThemeBackdrop({ room }: { room: string }) {
   return null;
 }
 
-function CameraRig({ focused, isReading, contentW, contentH, wallW, caseTop, caseBottom, dragDist, dragPointerId, openFocus, isModalOpen }: any) {
+interface ViewBounds {
+  left: number;
+  right: number;
+  top: number;
+}
+
+interface CameraRigProps {
+  focused: boolean;
+  isReading: boolean;
+  /** Зовнішні межі шафи (зі стінками й кришкою). */
+  bounds: ViewBounds;
+  /** Де стоять книжки — під них підбирається перший кадр; null — порожня шафа. */
+  content: { minX: number; maxX: number; minY: number; maxY: number } | null;
+  /** Куди «нахилити» перший кадр (до книжок, ближче до останньої читаної). */
+  openFocus: { x: number; y: number } | null;
+  isModalOpen?: boolean;
+  /** Під час розтягування камера стоїть, щоб край ішов точно за мишею. */
+  frozen: boolean;
+}
+
+function CameraRig({ focused, isReading, bounds, content, openFocus, isModalOpen, frozen }: CameraRigProps) {
   const { camera, gl, size } = useThree();
   const zoom = useRef<number | null>(null);
   const userZoomed = useRef(false);
-  const touchMode = useRef(false);
-  const pan = useRef({ x: 0, y: (caseTop + caseBottom) / 2 });
   const openLean = useRef(1);
   const leanReleased = useRef(false);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
-  const panSeeded = useRef(false);
   const openFocusRef = useRef(openFocus);
   openFocusRef.current = openFocus;
+  const frozenRef = useRef(frozen);
+  frozenRef.current = frozen;
 
   const tanHalf = Math.tan((38 / 2) * (Math.PI / 180));
   const aspect = size.width / size.height;
-  const wallH = caseTop - caseBottom;
-  const wallMidY = (caseTop + caseBottom) / 2;
+  // Видима частина кімнати: шафа, трохи стіни довкола й смуга підлоги
+  const viewLeft = bounds.left - ROOM_MARGIN_X;
+  const viewRight = bounds.right + ROOM_MARGIN_X;
+  const viewTop = bounds.top + ROOM_MARGIN_TOP;
+  const viewBottom = FLOOR_Y - FLOOR_REVEAL;
+  const centerX = (viewLeft + viewRight) / 2;
+  const centerY = (viewTop + viewBottom) / 2;
+  const viewW = viewRight - viewLeft;
+  const viewH = viewTop - viewBottom;
 
+  // Найдальше можна відійти так, щоб уся шафа зі стіною вмістилася в кадр
   const maxZoom = useMemo(() => {
-    if (!wallW) return 8;
-    const zForWidth = wallW / 2 / (tanHalf * aspect);
-    const zForHeight = wallH / 2 / tanHalf;
-    return Math.max(MIN_ZOOM + 0.5, Math.min(zForWidth, zForHeight));
-  }, [wallW, wallH, tanHalf, aspect]);
+    const zForWidth = viewW / 2 / (tanHalf * aspect);
+    const zForHeight = viewH / 2 / tanHalf;
+    return THREE.MathUtils.clamp(Math.max(zForWidth, zForHeight), MIN_ZOOM + 0.5, MAX_ROOM_ZOOM);
+  }, [viewW, viewH, tanHalf, aspect]);
   const maxZoomRef = useRef(maxZoom);
   maxZoomRef.current = maxZoom;
 
+  // Перший кадр — під книжки, але не тісніше, ніж ~два колишні відсіки на дві полиці (інакше кілька
+  // книжок на широкій полиці дають надто близький кадр без жодного оточення)
   const fitZ = useMemo(() => {
-    if (!contentW) return 6;
-    const zForWidth = (contentW / 2 + 0.55) / (tanHalf * aspect);
-    const zForHeight = contentH / 2 / tanHalf + 0.9;
+    const box = content ?? { minX: bounds.left, maxX: bounds.right, minY: FLOOR_Y, maxY: bounds.top };
+    const w = Math.max(box.maxX - box.minX, 4.9);
+    const h = Math.max(box.maxY - box.minY, 2.5);
+    const zForWidth = (w / 2 + 0.55) / (tanHalf * aspect);
+    const zForHeight = h / 2 / tanHalf + 0.9;
     return THREE.MathUtils.clamp(Math.max(zForWidth, zForHeight), MIN_ZOOM, maxZoom);
-  }, [contentW, contentH, tanHalf, aspect, maxZoom]);
+  }, [content, bounds.left, bounds.right, bounds.top, tanHalf, aspect, maxZoom]);
 
   const preFocusZoom = useRef<number | null>(null);
 
@@ -1127,25 +791,23 @@ function CameraRig({ focused, isReading, contentW, contentH, wallW, caseTop, cas
       userZoomed.current = true;
       leanReleased.current = true;
       const minZ = focused ? FOCUSED_MIN_ZOOM : MIN_ZOOM;
-      zoom.current = THREE.MathUtils.clamp((zoom.current ?? 6) + e.deltaY * 0.005, minZ, maxZoomRef.current);
+      zoom.current = THREE.MathUtils.clamp((zoom.current ?? 6) + e.deltaY * 0.005 * Math.max(1, (zoom.current ?? 6) / 8), minZ, maxZoomRef.current);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, [gl, isModalOpen, focused, isReading]);
 
   useFrame((state, delta) => {
-    if (isModalOpen || isReading) return;
+    if (isModalOpen || isReading || frozenRef.current) return;
 
     const minZ = focused ? FOCUSED_MIN_ZOOM : MIN_ZOOM;
-    let z = zoom.current ?? fitZ;
+    let z = THREE.MathUtils.clamp(zoom.current ?? fitZ, minZ, maxZoomRef.current);
     if (focused) z = Math.max(z, FOCUSED_MIN_ZOOM);
 
     const visHalfH = tanHalf * z;
     const visHalfW = visHalfH * aspect;
-    const xMax = Math.max(0, wallW / 2 - visHalfW);
-    let yMin = caseBottom + visHalfH;
-    let yMax = caseTop - visHalfH;
-    if (yMin > yMax) yMin = yMax = wallMidY;
+    const rangeX = Math.max(0, viewW / 2 - visHalfW);
+    const rangeY = Math.max(0, viewH / 2 - visHalfH);
 
     const zoomInGlobal = THREE.MathUtils.clamp((maxZoomRef.current - z) / Math.max(0.001, maxZoomRef.current - minZ), 0, 1);
     const k = 1 - Math.exp(-delta * (4 - 2 * zoomInGlobal));
@@ -1162,28 +824,15 @@ function CameraRig({ focused, isReading, contentW, contentH, wallW, caseTop, cas
     const leanTarget = leanReleased.current || !focus ? 0 : 1;
     openLean.current += (leanTarget - openLean.current) * (1 - Math.exp(-delta * 2));
 
-    if (!panSeeded.current && focus && !leanReleased.current) {
-      panSeeded.current = true;
-      pan.current.x = focus.x * OPEN_FOCUS_BIAS;
-      pan.current.y = wallMidY + (focus.y - wallMidY) * OPEN_FOCUS_BIAS;
-    }
-
-    let tx: number;
-    let ty: number;
-    if (touchMode.current) {
-      pan.current.x = THREE.MathUtils.clamp(pan.current.x, -xMax, xMax);
-      pan.current.y = THREE.MathUtils.clamp(pan.current.y, yMin, yMax);
-      tx = pan.current.x;
-      ty = pan.current.y;
-    } else {
-      const gaze = focused ? 0.18 : 1;
-      const curve = (v: number) => THREE.MathUtils.lerp(v, v * v * v * v * v, zoomInGlobal);
-      tx = curve(state.pointer.x) * xMax * gaze;
-      ty = THREE.MathUtils.clamp(wallMidY + curve(state.pointer.y) * ((yMax - yMin) / 2) * gaze, yMin, yMax);
-      if (focus && openLean.current > 0.001) {
-        tx = THREE.MathUtils.lerp(tx, THREE.MathUtils.clamp(focus.x * OPEN_FOCUS_BIAS, -xMax, xMax), openLean.current);
-        ty = THREE.MathUtils.lerp(ty, THREE.MathUtils.clamp(wallMidY + (focus.y - wallMidY) * OPEN_FOCUS_BIAS, yMin, yMax), openLean.current);
-      }
+    const gaze = focused ? 0.18 : 1;
+    const curve = (v: number) => THREE.MathUtils.lerp(v, v * v * v * v * v, zoomInGlobal);
+    let tx = centerX + curve(state.pointer.x) * rangeX * gaze;
+    let ty = centerY + curve(state.pointer.y) * rangeY * gaze;
+    if (focus && openLean.current > 0.001) {
+      const fx = THREE.MathUtils.clamp(focus.x, centerX - rangeX, centerX + rangeX);
+      const fy = THREE.MathUtils.clamp(focus.y, centerY - rangeY, centerY + rangeY);
+      tx = THREE.MathUtils.lerp(tx, fx, openLean.current);
+      ty = THREE.MathUtils.lerp(ty, fy, openLean.current);
     }
 
     camera.position.x += (tx - camera.position.x) * k;
@@ -1195,9 +844,23 @@ function CameraRig({ focused, isReading, contentW, contentH, wallW, caseTop, cas
   return null;
 }
 
+/** Камера й полотно для розрахунків поза Canvas (розтягування шафи мишею). */
+function ThreeHandles({ handles }: { handles: React.MutableRefObject<{ camera: THREE.Camera; dom: HTMLElement } | null> }) {
+  const { camera, gl } = useThree();
+  useEffect(() => {
+    handles.current = { camera, dom: gl.domElement };
+    return () => {
+      handles.current = null;
+    };
+  }, [camera, gl, handles]);
+  return null;
+}
+
 export const BookShelf3D: React.FC<BookShelf3DProps> = ({
   books,
-  shelfSlots,
+  closet,
+  onClosetChange,
+  wallpaper,
   shelfTheme: shelfThemeProp,
   loading,
   showProgress,
@@ -1210,7 +873,6 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
   onEdit,
   onUploadToSlot,
   onMoveBook,
-  onSaveSlotLabel,
   onReadingStateChange,
   onProgressChange,
 }) => {
@@ -1226,27 +888,12 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
 
   const shelfTheme = shelfThemeProp ?? loadShelfThemePref();
   const initialRoom = useRef(getShelfTheme(loadShelfThemePref()).room);
-  const [editingLabel, setEditingLabel] = useState<PlacedShelfLabel | null>(null);
+  const [editingLabel, setEditingLabel] = useState<ClosetPlaque | null>(null);
   const [labelDraft, setLabelDraft] = useState('');
-  const [savingLabel, setSavingLabel] = useState(false);
 
   useEffect(() => {
     onReadingStateChange?.(!!readingBook);
   }, [readingBook, onReadingStateChange]);
-
-  const handleEditLabel = useCallback((label: PlacedShelfLabel) => {
-    if (isModalOpen || readingBook) return;
-    setLabelDraft(label.text);
-    setEditingLabel(label);
-  }, [isModalOpen, readingBook]);
-
-  const handleSaveLabel = useCallback(async () => {
-    if (editingLabel?.slotId == null || !onSaveSlotLabel || savingLabel) return;
-    setSavingLabel(true);
-    const ok = await onSaveSlotLabel(editingLabel.slotId, labelDraft.trim());
-    setSavingLabel(false);
-    if (ok) setEditingLabel(null);
-  }, [editingLabel, onSaveSlotLabel, labelDraft, savingLabel]);
 
   const handleSpineRatio = useCallback((uuid: string, ratio: number) => {
     setSpineRatios((prev) => {
@@ -1265,26 +912,71 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
     return map;
   }, [books, spineRatios]);
 
-  const layout = useMemo(() => layoutBooks(books, effectiveSpineRatios, undefined, undefined, shelfSlots), [books, effectiveSpineRatios, shelfSlots]);
+  // Затиснення мишею: розтягування шафи (поки тягнуть — малюємо чернетку форми) і перегородки
+  const threeHandles = useRef<{ camera: THREE.Camera; dom: HTMLElement } | null>(null);
+  const savedLayout = useMemo(() => layoutCloset(books, effectiveSpineRatios, closet), [books, effectiveSpineRatios, closet]);
+  const editing = useClosetEditing({
+    layout: savedLayout,
+    enabled: !!onClosetChange && !loading && !isModalOpen && !readingBook && selectedUuid === null && editingLabel === null,
+    onClosetChange,
+    threeRef: threeHandles,
+    messages: {
+      noRoom: t.closet?.holdNoRoom || 'Тут не вистачить місця для перегородки',
+      edge: t.closet?.holdEdge || 'Перегородку ставлять між книжками',
+      onDivider: t.closet?.holdOnDivider || 'Тут уже є перегородка',
+      hintStretchSide: t.closet?.hintStretchSide || 'Утримуйте й тягніть, щоб змінити ширину шафи',
+      hintStretchTop: t.closet?.hintStretchTop || 'Утримуйте й тягніть угору чи вниз — полиці додаються або зникають',
+      hintRemoveDivider: t.closet?.hintRemoveDivider || 'Утримуйте, щоб прибрати перегородку',
+      hintEmptyShelf: t.closet?.hintEmptyShelf || 'Клацніть — додати книжку · утримуйте — поставити перегородку',
+    },
+  });
+  const layout: ClosetLayout = useMemo(
+    () => (editing.draft ? layoutCloset(books, effectiveSpineRatios, editing.draft) : savedLayout),
+    [editing.draft, books, effectiveSpineRatios, savedLayout]
+  );
   const recentUuid = useMemo(() => pickMostRecentRead(books, progressMap), [books, progressMap]);
-  const { placements, slotLabels, uploadTargets, contentRows, contentCols, totalRows, totalCols, wallWidth } = layout;
-  const rowCenters = useMemo(() => rowYCenters(totalRows), [totalRows]);
-  const openFocus = useMemo(() => bookFocusPoint(placements, rowCenters, recentUuid), [placements, rowCenters, recentUuid]);
+  const { placements, uploadTargets } = layout;
+  // Перший кадр: на книжки, з нахилом на 60% до останньої читаної (від центру книжок — як у колишній
+  // шафі, де книжки завжди стояли посередині; на широкій полиці вони можуть стояти біля стінки)
+  const openFocus = useMemo(() => {
+    const c = savedLayout.content;
+    if (!c) return null;
+    const cx = (c.minX + c.maxX) / 2;
+    const cy = (c.minY + c.maxY) / 2;
+    const recent = recentUuid ? savedLayout.placements.find((p) => p.uuid === recentUuid) : undefined;
+    if (!recent) return { x: cx, y: cy };
+    return { x: cx + (recent.x - cx) * OPEN_FOCUS_BIAS, y: cy + (recent.y - cy) * OPEN_FOCUS_BIAS };
+  }, [savedLayout, recentUuid]);
 
-  const caseTop = totalRows > 0 ? rowCenters[0] + BOOK_HEIGHT / 2 + 0.18 + 0.09 : 3;
-  const caseBottom = totalRows > 0 ? rowCenters[totalRows - 1] - BOOK_HEIGHT / 2 - 0.09 : -3;
+  const caseTop = layout.caseTop;
+  const closetCenterX = (layout.outerLeft + layout.outerRight) / 2;
   const dragDist = useRef(0);
   const draggingUuid = useRef<string | null>(null);
   const dragPointerId = useRef<number | null>(null);
   const dragWorldPos = useRef(new THREE.Vector3());
   const dragShift = useRef<{ uuids: Set<string>; amount: number } | null>(null);
   const bookByUuid = useMemo(() => new Map(books.map((b) => [b.uuid, b])), [books]);
-  const publicShelfUuids = useMemo(() => new Set(layout.bays.filter((bay) => bay.isPublic).flatMap((bay) => bay.bookUuids)), [layout]);
 
-  const handleDragEnd = useCallback((bookUuid: string, candidate: DropTarget | null) => {
+  const handleDragEnd = useCallback((bookUuid: string, candidate: ClosetDropTarget | null) => {
     if (!candidate || !onMoveBook) return;
-    onMoveBook(bookUuid, { slotId: candidate.shelfSlotId, row: candidate.rowCoord, col: candidate.colCoord }, candidate.insertIndex);
+    onMoveBook(bookUuid, { slotId: null, row: candidate.row, col: candidate.sectionId }, candidate.insertIndex);
   }, [onMoveBook]);
+
+  const handleEditLabel = useCallback((plaque: ClosetPlaque) => {
+    if (isModalOpen || readingBook) return;
+    setLabelDraft(plaque.text);
+    setEditingLabel(plaque);
+  }, [isModalOpen, readingBook]);
+
+  const handleSaveLabel = useCallback(() => {
+    if (!editingLabel || !onClosetChange) return;
+    const labels = { ...savedLayout.effective.labels };
+    const text = labelDraft.trim();
+    if (text) labels[editingLabel.key] = text;
+    else delete labels[editingLabel.key];
+    onClosetChange({ ...savedLayout.effective, labels }, []);
+    setEditingLabel(null);
+  }, [editingLabel, onClosetChange, savedLayout, labelDraft]);
 
   const handleStartRead = useCallback(async (bookUuid: string) => {
     let record = await db.books.where('uuid').equals(bookUuid).first();
@@ -1383,40 +1075,51 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
           gl.toneMappingExposure = 1.15;
         }}
         onPointerMissed={() => {
-          if (!isModalOpen && !readingBook && dragDist.current <= 12) setSelectedUuid(null);
+          if (!isModalOpen && !readingBook && dragDist.current <= 12 && !editing.isClickBlocked()) setSelectedUuid(null);
         }}
       >
         <color attach="background" args={[initialRoom.current]} />
         <ThemeBackdrop room={getShelfTheme(shelfTheme).room} />
-        <ThemeLights themeId={shelfTheme} caseTop={caseTop} isReading={!!readingBook} />
+        <ThemeLights themeId={shelfTheme} caseTop={caseTop} centerX={closetCenterX} isReading={!!readingBook} />
         <SelectionLight active={!!selectedUuid} themeId={shelfTheme} />
+        <ThreeHandles handles={threeHandles} />
 
-        {totalRows > 0 && (
-          <Bookcase
-            totalRows={totalRows}
-            totalCols={totalCols}
-            slotLabels={slotLabels}
-            onEditLabel={onSaveSlotLabel && currentUserId != null ? handleEditLabel : undefined}
-            labelsHidden={selectedUuid !== null || !!readingBook}
-            dragDist={dragDist}
-            themeId={shelfTheme}
-          />
-        )}
+        <Room3D wallpaperId={wallpaper} closet={{ left: layout.outerLeft, right: layout.outerRight, top: layout.caseTop }} />
+
+        <Bookcase
+          layout={layout}
+          themeId={shelfTheme}
+          interactive={!!onClosetChange && !loading && !isModalOpen && !readingBook && selectedUuid === null && editingLabel === null}
+          onHoldStart={editing.startHold}
+          onHoverKind={editing.onHoverKind}
+          stretchEdge={editing.stretchEdge}
+        />
+
+        {!readingBook &&
+          layout.plaques.map((plaque) => (
+            <ShelfPlaque
+              key={plaque.key}
+              plaque={plaque}
+              editable={!!onClosetChange && !isModalOpen && selectedUuid === null && editing.stretchEdge === null}
+              onEdit={handleEditLabel}
+              isClickBlocked={editing.isClickBlocked}
+            />
+          ))}
 
         {placements.map((p) => {
           const book = bookByUuid.get(p.uuid);
           if (!book) return null;
           if (readingBook && readingBook.uuid === book.uuid) return null;
 
-          const y = rowCenters[p.row + 1];
           const progress = translationProgress.get(book.uuid);
           const processingProgress = progress && progress.chaptersTotal > 0 ? progress.chaptersCompleted / progress.chaptersTotal : 0;
           return (
             <BookMesh
               key={p.uuid}
               book={book}
-              position={[p.x, y, 0]}
+              position={[p.x, p.y, 0]}
               width={p.width}
+              row={p.row}
               selected={selectedUuid === p.uuid}
               anySelected={selectedUuid !== null}
               isModalOpen={isModalOpen || !!readingBook}
@@ -1427,32 +1130,33 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
               isRecent={p.uuid === recentUuid}
               themeId={shelfTheme}
               dragDist={dragDist}
-              draggable={currentUserId != null && book.user_id === currentUserId && !publicShelfUuids.has(book.uuid) && !readingBook}
+              draggable={currentUserId != null && book.user_id === currentUserId && !readingBook}
               layout={layout}
               draggingUuid={draggingUuid}
               dragPointerId={dragPointerId}
               dragWorldPos={dragWorldPos}
               dragShift={dragShift}
               onDragEnd={handleDragEnd}
+              onHoldStart={onClosetChange && selectedUuid === null ? editing.startHold : undefined}
+              isClickBlocked={editing.isClickBlocked}
             />
           );
         })}
 
         {onUploadToSlot &&
-          uploadTargets.map((target) => {
-            const y = rowCenters[target.row + 1];
-            return (
-              <UploadPlaceholder
-                key={`upload-${target.rowCoord}:${target.colCoord}`}
-                target={target}
-                y={y}
-                hidden={loading || selectedUuid !== null || !!isModalOpen || !!readingBook}
-                themeId={shelfTheme}
-                onUpload={onUploadToSlot}
-                dragDist={dragDist}
-              />
-            );
-          })}
+          uploadTargets.map((target) => (
+            <UploadPlaceholder
+              key={`upload-${target.row}:${target.sectionId}`}
+              target={target}
+              hidden={loading || selectedUuid !== null || !!isModalOpen || !!readingBook || editing.stretchEdge !== null}
+              themeId={shelfTheme}
+              onUpload={onUploadToSlot}
+              dragDist={dragDist}
+              onHoldStart={onClosetChange ? editing.startHold : undefined}
+              onHoverKind={editing.onHoverKind}
+              isClickBlocked={editing.isClickBlocked}
+            />
+          ))}
 
         <ReadingDesk3D
           active={!!readingBook}
@@ -1468,17 +1172,16 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
         <CameraRig
           focused={selectedUuid !== null}
           isReading={!!readingBook}
-          contentW={contentCols * BAY_PITCH}
-          contentH={contentRows * ROW_HEIGHT}
-          wallW={wallWidth}
-          caseTop={caseTop}
-          caseBottom={caseBottom}
-          dragDist={dragDist}
-          dragPointerId={dragPointerId}
+          bounds={{ left: savedLayout.outerLeft, right: savedLayout.outerRight, top: savedLayout.caseTop }}
+          content={savedLayout.content}
           openFocus={openFocus}
           isModalOpen={isModalOpen}
+          frozen={editing.stretchEdge !== null}
         />
       </Canvas>
+
+      <HoldRing ring={editing.ring} />
+      <HoverHint hint={editing.hint} />
 
       {/* Оверлей парсингу при першому відкритті */}
       {parsingProgress !== null && (
@@ -1595,10 +1298,10 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
           />
           <div className="closet3d-label-gap" />
           <div className="closet3d-label-editor-actions">
-            <button className="closet3d-label-save-btn" onClick={handleSaveLabel} disabled={savingLabel}>
-              {savingLabel ? (t.common?.saving || 'Збереження...') : (t.common?.save || 'Зберегти')}
+            <button className="closet3d-label-save-btn" onClick={handleSaveLabel}>
+              {t.common?.save || 'Зберегти'}
             </button>
-            <button className="closet3d-label-cancel-btn" onClick={() => setEditingLabel(null)} disabled={savingLabel}>
+            <button className="closet3d-label-cancel-btn" onClick={() => setEditingLabel(null)}>
               {t.common?.cancel || 'Скасувати'}
             </button>
           </div>

@@ -62,6 +62,20 @@ export interface BookData {
   toc?: TocItem[];
 }
 
+/**
+ * Шафа з широкими полицями (один запис, id 'main'): межі, кількість полиць, перегородки, підписи секцій.
+ * Логіка — у components/shelf3d/closet.ts; тут лише форма запису.
+ */
+export interface ClosetRecord {
+  id: string;
+  left: number;
+  right: number;
+  rows: number;
+  dividers: { id: number; row: number; x: number }[];
+  labels: Record<string, string>;
+  nextId: number;
+}
+
 /** Ключ у localStorage: запис, який міграція читала в момент падіння (див. migrateHeavyFields). */
 export const MIGRATION_POISON_KEY = 'ovid-migrating-key';
 
@@ -124,6 +138,7 @@ export async function migrateHeavyFields(tx: {
 export class OvidLocalDB extends Dexie {
   books!: Table<BookRecord, number>;
   bookData!: Table<BookData, string>;
+  closet!: Table<ClosetRecord, string>;
 
   constructor() {
     super('OvidDesktopDB');
@@ -137,6 +152,9 @@ export class OvidLocalDB extends Dexie {
         bookData: 'uuid',
       })
       .upgrade((tx) => migrateHeavyFields(tx));
+    // v3: шафа з широкими полицями. Старі позиції книжок переносить closetStore.loadOrMigrateCloset —
+    // у тій самій транзакції, що й запис шафи, тож половинчастого переносу не буває.
+    this.version(3).stores({ closet: 'id' });
   }
 }
 

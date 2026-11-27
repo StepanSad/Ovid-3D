@@ -17,7 +17,6 @@ import { db, BookRecord } from '../db';
 import { v4 as uuidv4 } from 'uuid';
 import {
   Book,
-  ShelfSlot,
   ShelfMoveTarget,
   ShelfUploadTarget,
   UserBookProgress,
@@ -28,6 +27,16 @@ import {
   loadShelfThemePref,
   saveShelfThemePref,
 } from './shelf3d/shelfThemes';
+import { DEFAULT_CLOSET, findSpotForNewBook, layoutCloset, type BookMove, type ClosetState } from './shelf3d/closet';
+import { loadOrMigrateCloset, saveClosetChange } from './shelf3d/closetStore';
+import { spineWidth } from './shelf3d/layout';
+import {
+  WALLPAPERS,
+  getWallpaper,
+  loadWallpaperPref,
+  renderWallpaperTile,
+  saveWallpaperPref,
+} from './shelf3d/wallpapers';
 import './BookShelf.css';
 
 const BookShelf3D = React.lazy(() => import('./shelf3d/BookShelf3D'));
@@ -246,7 +255,11 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
   const [bookProgressMap, setBookProgressMap] = useState<Map<string, UserBookProgress>>(new Map());
   const [loading, setLoading] = useState(true);
   const [isReadingMode, setIsReadingMode] = useState(false);
-  const [openDockMenu, setOpenDockMenu] = useState<'help' | 'theme' | null>(null);
+  const [openDockMenu, setOpenDockMenu] = useState<'help' | 'theme' | 'wallpaper' | null>(null);
+  // Шафа з широкими полицями; поки її не прочитано (і, за потреби, не перенесено зі старої сітки),
+  // книжки не показуємо: їхні позиції ще в старому форматі
+  const [closet, setCloset] = useState<ClosetState | null>(null);
+  const [wallpaper, setWallpaper] = useState(loadWallpaperPref);
   const [aboutOpen, setAboutOpen] = useState(false);
   // Автооновлення: позначка на кнопці «?», коли знайдено нову версію (деталі й кнопки в «Про програму»)
   const { state: updateState } = useUpdateState();
@@ -276,24 +289,13 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [editingBook, openDockMenu]);
 
-  const shelfSlots: ShelfSlot[] = useMemo(() => {
-    const slots: ShelfSlot[] = [];
-    let id = 1;
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 3; c++) {
-        slots.push({
-          id: id,
-          shelf_id: 'default',
-          row: r,
-          col: c,
-          label: null,
-          sort_order: id,
-        });
-        id++;
-      }
-    }
-    return slots;
-  }, []);
+  // Мініатюри шпалер для меню (малюються один раз)
+  const wallpaperThumbs = useMemo(() => {
+    const map = new Map<string, string>();
+    if (openDockMenu !== 'wallpaper') return map;
+    for (const w of WALLPAPERS) map.set(w.id, renderWallpaperTile(w, 96).toDataURL());
+    return map;
+  }, [openDockMenu]);
 
   const fetchLocalBooks = useCallback(async () => {
     try {
@@ -357,14 +359,58 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
   }, [locale]);
 
   useEffect(() => {
-    fetchLocalBooks();
-  }, [fetchLocalBooks]);
+    let cancelled = false;
+    loadOrMigrateCloset()
+      .then((c) => {
+        if (!cancelled) setCloset(c);
+      })
+      .catch((err) => {
+        console.error('Не вдалося прочитати шафу:', err);
+        // Без запису шафи книжки однаково показуємо (позиції, яких шафа не знає, layoutCloset не губить)
+        if (!cancelled) setCloset({ ...DEFAULT_CLOSET });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const closetReady = closet !== null;
+  useEffect(() => {
+    if (closetReady) fetchLocalBooks();
+  }, [fetchLocalBooks, closetReady]);
 
   const handleShelfTheme = useCallback((id: string) => {
     setShelfTheme(id);
     saveShelfThemePref(id);
     setOpenDockMenu(null);
   }, []);
+
+  const handleWallpaper = useCallback((id: string) => {
+    setWallpaper(id);
+    saveWallpaperPref(id);
+    setOpenDockMenu(null);
+  }, []);
+
+  // Зміна форми шафи: одразу на екрані, у базу — слідом (разом із переміщеннями книжок між секціями)
+  const handleClosetChange = useCallback(
+    (next: ClosetState, moves: BookMove[]) => {
+      setCloset(next);
+      if (moves.length > 0) {
+        const byUuid = new Map(moves.map((m) => [m.uuid, m]));
+        setBooks((prev) =>
+          prev.map((b) => {
+            const m = byUuid.get(b.uuid);
+            return m ? ({ ...b, shelf_row: m.row, shelf_col: m.sectionId, shelf_position: m.position } as Book) : b;
+          })
+        );
+      }
+      saveClosetChange(next, moves).catch((err) => {
+        console.error('Не вдалося зберегти шафу:', err);
+        fetchLocalBooks();
+      });
+    },
+    [fetchLocalBooks]
+  );
 
   const handleMoveBook = async (
     bookUuid: string,
@@ -525,10 +571,18 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
     const spineRatio = calculateSpineRatio(estimatedPages);
     const spineDataUrl = generateSpineTexture(title, author, spineColor, spineRatio);
 
-    const targetRow = pendingTargetSlot.current?.row ?? 0;
-    const targetCol = pendingTargetSlot.current?.col ?? 0;
+    let targetRow = pendingTargetSlot.current?.row;
+    let targetCol = pendingTargetSlot.current?.col;
+    if (targetRow === undefined || targetCol === undefined) {
+      // «Додати книжку» без вибраного місця: перше вільне згори донизу (повна шафа сама розшириться)
+      const ratios = new Map(books.map((b) => [b.uuid, (b as any).spineRatio || 0.18]));
+      const spot = closet ? findSpotForNewBook(layoutCloset(books, ratios, closet), spineWidth(spineRatio)) : null;
+      targetRow = spot?.row ?? 0;
+      targetCol = spot?.sectionId ?? 0;
+    }
 
-    const booksInSlot = books.filter((b) => b.shelf_row === targetRow && b.shelf_col === targetCol);
+    const booksInSlot = books.filter((b) => (b.shelf_row ?? 0) === targetRow && (b.shelf_col ?? 0) === targetCol);
+    const nextPosition = booksInSlot.reduce((m, b) => Math.max(m, b.shelf_position ?? 0), -1) + 1;
 
     const newBook: BookRecord = {
       uuid: uuidv4(),
@@ -544,7 +598,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
       lastRead: new Date(),
       shelf_row: targetRow,
       shelf_col: targetCol,
-      shelf_position: booksInSlot.length,
+      shelf_position: nextPosition,
     };
 
     // Сам файл — в окремій таблиці: шелф читає books цілком і не має тягнути за собою мегабайти
@@ -661,9 +715,12 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
               </div>
             }
           >
+            {closet && (
             <BookShelf3D
               books={books}
-              shelfSlots={shelfSlots}
+              closet={closet}
+              onClosetChange={handleClosetChange}
+              wallpaper={wallpaper}
               shelfTheme={shelfTheme}
               loading={loading}
               showProgress={true}
@@ -679,6 +736,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
               onReadingStateChange={handleReadingStateChange}
               onProgressChange={handleProgressChange}
             />
+            )}
           </Suspense>
 
           {/* Плаваючий док — видимий на полиці, ховається суто під час читання або модалки */}
@@ -741,6 +799,43 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
                         </button>
                       );
                     })}
+                  </div>
+                )}
+              </div>
+
+              {/* Шпалери на стіні за шафою */}
+              <div className="shelf-menu-wrapper">
+                <button
+                  type="button"
+                  className="shelf-theme-btn"
+                  title={t?.shelf?.wallpaper || 'Шпалери'}
+                  aria-label={t?.shelf?.wallpaper || 'Шпалери'}
+                  onClick={() => setOpenDockMenu(openDockMenu === 'wallpaper' ? null : 'wallpaper')}
+                >
+                  <span className="shelf-wallpaper-dot" style={{ background: getWallpaper(wallpaper).swatch }} />
+                </button>
+                {openDockMenu === 'wallpaper' && (
+                  <div className="shelf-wallpaper-dropdown dock-menu" role="menu">
+                    <div className="shelf-wallpaper-title">{t?.shelf?.wallpaper || 'Шпалери'}</div>
+                    <div className="shelf-wallpaper-grid">
+                      {WALLPAPERS.map((w) => (
+                        <button
+                          key={w.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={wallpaper === w.id}
+                          className={wallpaper === w.id ? 'shelf-wallpaper-option active' : 'shelf-wallpaper-option'}
+                          onClick={() => handleWallpaper(w.id)}
+                          title={locale === 'uk' ? w.names.uk : w.names.en}
+                        >
+                          <span
+                            className="shelf-wallpaper-thumb"
+                            style={{ backgroundImage: wallpaperThumbs.has(w.id) ? `url(${wallpaperThumbs.get(w.id)})` : undefined, backgroundColor: w.swatch }}
+                          />
+                          <span className="shelf-wallpaper-name">{locale === 'uk' ? w.names.uk : w.names.en}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
