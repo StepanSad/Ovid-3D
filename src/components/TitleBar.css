@@ -1,0 +1,73 @@
+.titlebar-root {
+  height: 36px;
+  background: #0d0c0a;
+  color: #e6dfd5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  z-index: 100000;
+  position: relative;
+  width: 100%;
+}
+
+.titlebar-drag-region {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding-left: 14px;
+  -webkit-app-region: drag;
+}
+
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.titlebar-title {
+  font-family: "Cinzel", "Literata", Georgia, serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #dfb76c;
+}
+
+.titlebar-controls {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+
+.titlebar-btn {
+  width: 46px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: #a89f91;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.titlebar-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.titlebar-btn--close:hover {
+  background: #c42b1c;
+  color: #ffffff;
+}
+
+/* Автоматично ховати тайтлбар у режимі повного екрана (F11 або кнопка) */
+@media (display-mode: fullscreen) {
+  .titlebar-root {
+    display: none !important;
+  }
+}

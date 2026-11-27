@@ -1,0 +1,112 @@
+{
+  "name": "ovid-reader",
+  "version": "1.0.0",
+  "description": "A cozy desktop book reader for Windows with a 3D bookshelf and real page turning",
+  "author": "Stepanaske",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/StepanSad/Ovid-3D.git"
+  },
+  "main": "public/electron.js",
+  "homepage": "./",
+  "scripts": {
+    "start": "react-scripts start",
+    "build": "react-scripts build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p .",
+    "electron:dev": "concurrently \"cross-env BROWSER=none npm start\" \"wait-on http://localhost:3000 && electron .\"",
+    "electron:build": "cross-env GENERATE_SOURCEMAP=false npm run build && electron-builder --win --publish never",
+    "electron:pack": "cross-env GENERATE_SOURCEMAP=false npm run build && electron-builder --win --dir --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@lingo-reader/mobi-parser": "^0.4.5",
+    "@react-three/fiber": "^8.16.8",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^20.11.0",
+    "@types/react": "18.3.18",
+    "@types/react-dom": "18.3.5",
+    "@types/three": "0.160.0",
+    "@xmldom/xmldom": "^0.8.11",
+    "concurrently": "^8.2.2",
+    "cross-env": "^7.0.3",
+    "dexie": "^4.0.11",
+    "electron": "^30.0.0",
+    "electron-builder": "^24.13.3",
+    "epubjs": "^0.3.93",
+    "fake-indexeddb": "^6.2.8",
+    "hyphen": "^1.14.1",
+    "jsdom": "^25.0.1",
+    "jszip": "^3.10.1",
+    "pdfjs-dist": "^3.11.174",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-scripts": "5.0.1",
+    "three": "0.160.1",
+    "typescript": "^4.9.5",
+    "uuid": "^11.1.0",
+    "vitest": "^2.1.9",
+    "wait-on": "^7.2.0"
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  },
+  "build": {
+    "appId": "com.ovid.reader",
+    "productName": "Ovid Reader",
+    "copyright": "Copyright © 2026 Stepanaske",
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "buildResources": "build-resources",
+      "output": "release"
+    },
+    "files": [
+      "build/**/*",
+      "!build/**/*.map",
+      "package.json"
+    ],
+    "extraMetadata": {
+      "main": "build/electron.js"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "StepanSad",
+        "repo": "Ovid-3D",
+        "releaseType": "draft"
+      }
+    ],
+    "win": {
+      "icon": "build-resources/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Ovid-Reader-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

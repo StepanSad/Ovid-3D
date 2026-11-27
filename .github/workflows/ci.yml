@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: windows-latest
+    env:
+      # у перевірці нічого не пакуємо, тож бінарник Electron не потрібен
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build the React app
+        run: npm run build
+        env:
+          # CI=true перетворює попередження збірки на помилки; одне старе (sax/stream) там є завжди
+          CI: 'false'
+          GENERATE_SOURCEMAP: 'false'

@@ -1,0 +1,49 @@
+name: Release
+
+# Тег виду v1.2.3 збирає інсталятор Windows і кладе його разом із latest.yml (звідти оновлюються встановлені
+# програми) у ЧЕРНЕТКУ випуску на GitHub. Опублікувати чернетку може лише власник репозиторію.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Tag must match the version in package.json
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version v$VERSION"
+            exit 1
+          fi
+
+      - run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build the React app
+        run: npm run build
+        env:
+          CI: 'false'
+          GENERATE_SOURCEMAP: 'false'
+
+      - name: Package the installer and upload it to a draft release
+        run: npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

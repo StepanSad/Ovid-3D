@@ -1,0 +1,811 @@
+.bookshelf-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+}
+
+.bookshelf-wall {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  flex: 1 1 0%;
+}
+
+.bookshelf-wall.closet-mode {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.shelf-content {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.closet3d-root {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #171210;
+  overflow: hidden;
+}
+
+.closet3d-root canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  touch-action: none;
+}
+
+.closet3d-root::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 55%,
+    rgba(0, 0, 0, 0.45) 100%
+  );
+}
+
+.closet3d-blur-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  background: rgba(23, 18, 16, 0.38);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition:
+    backdrop-filter 0.6s ease-out,
+    -webkit-backdrop-filter 0.6s ease-out,
+    opacity 0.6s ease-out;
+}
+
+.closet3d-blur-overlay.closet3d-blur-clear {
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.closet3d-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  background: #171210;
+  z-index: 4;
+}
+
+.closet3d-loading-quip {
+  margin: 0;
+  font-family: Georgia, 'Songti SC', serif;
+  font-style: italic;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  color: rgba(244, 234, 217, 0.65);
+}
+
+.closet3d-spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid rgba(255, 240, 220, 0.2);
+  border-top-color: rgba(255, 240, 220, 0.85);
+  border-radius: 50%;
+  animation: closet3d-spin 0.9s linear infinite;
+}
+
+.closet3d-spinner.closet3d-blur-spinner {
+  width: 26px;
+  height: 26px;
+}
+
+@keyframes closet3d-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.closet3d-panel {
+  position: absolute;
+  top: 50%;
+  right: 7%;
+  transform: translateY(-50%);
+  width: min(340px, 40vw);
+  z-index: 5;
+  font-family: 'Literata', Georgia, 'Songti SC', serif;
+  color: #2b241a;
+  background:
+    repeating-linear-gradient(
+      transparent,
+      transparent 27px,
+      rgba(94, 118, 169, 0.28) 27px,
+      rgba(94, 118, 169, 0.28) 28px
+    ),
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  border-radius: 10px;
+  padding: 28px 30px 56px 40px;
+  box-shadow:
+    0 1px 0 #cfc8b8 inset,
+    0 24px 60px rgba(0, 0, 0, 0.6),
+    0 4px 12px rgba(0, 0, 0, 0.4);
+  animation: closet3d-panel-in 0.35s ease both;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.closet3d-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 18px;
+  border-left: 1.5px solid rgba(196, 90, 66, 0.5);
+}
+
+.closet3d-panel button:focus-visible {
+  outline: 2px solid #b4533c;
+  outline-offset: 2px;
+}
+
+@keyframes closet3d-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+  }
+}
+
+.closet3d-panel-heading {
+  font-family: 'American Typewriter', 'Courier New', monospace;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  line-height: 28px;
+  color: #4a4330;
+  text-align: center;
+  margin: 0;
+}
+
+.closet3d-panel-print {
+  font-family: 'American Typewriter', 'Courier New', monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #625a41;
+  line-height: 28px;
+}
+
+.closet3d-panel-line-gap {
+  height: 28px;
+}
+
+.closet3d-panel-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  line-height: 28px;
+}
+
+.closet3d-panel-entry {
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 28px;
+  color: #2b241a;
+  text-align: right;
+}
+
+.closet3d-panel-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.closet3d-panel-red {
+  color: #b4533c;
+}
+
+.closet3d-panel h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+  font-family: inherit;
+}
+
+.closet3d-panel h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 28px;
+  color: rgba(43, 36, 26, 0.72);
+}
+
+.closet3d-panel-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  background: none;
+  border: none;
+  color: rgba(43, 36, 26, 0.5);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.closet3d-panel-close:hover {
+  color: #2b241a;
+}
+
+.closet3d-progress-bar {
+  height: 5px;
+  border-radius: 2.5px;
+  background: rgba(43, 36, 26, 0.16);
+  overflow: hidden;
+  margin: 11px 0 12px;
+}
+
+.closet3d-progress-bar > div {
+  height: 100%;
+  border-radius: 2.5px;
+  background: #2b241a;
+  transition: width 0.4s ease;
+}
+
+.closet3d-stamp-done {
+  display: inline-block;
+  font-size: 10px;
+  line-height: 1;
+  color: #b4533c;
+  border: 2.5px double #b4533c;
+  border-radius: 5px;
+  padding: 4px 10px 3px;
+  transform: rotate(-4deg);
+  opacity: 0.88;
+  mix-blend-mode: multiply;
+  animation: closet3d-stamp-in 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  animation-delay: 0.35s;
+}
+
+@keyframes closet3d-stamp-in {
+  from {
+    transform: rotate(-4deg) scale(1.7);
+    opacity: 0;
+  }
+  to {
+    transform: rotate(-4deg) scale(1);
+    opacity: 0.88;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .closet3d-stamp-done {
+    animation: none;
+  }
+}
+
+.closet3d-panel-actions {
+  display: flex;
+  flex-direction: column;
+  margin-top: 28px;
+}
+
+.closet3d-read-btn {
+  width: 100%;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Literata', Georgia, 'Songti SC', serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  text-transform: uppercase;
+  color: #2b241a;
+  background: none;
+  border: 2px solid #2b241a;
+  border-radius: 6px;
+  padding: 0;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    transform 0.15s;
+}
+
+.closet3d-read-btn:hover {
+  background: #2b241a;
+  color: #f6f4ed;
+}
+
+.closet3d-read-btn:active {
+  transform: translateY(1px);
+}
+
+.closet3d-remove-btn {
+  align-self: center;
+  height: 28px;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  font-family: 'American Typewriter', 'Courier New', monospace;
+  font-size: 11.5px;
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+  text-transform: uppercase;
+  line-height: 28px;
+  color: #b4533c;
+  text-decoration: underline;
+  text-decoration-color: rgba(180, 83, 60, 0.45);
+  text-underline-offset: 4px;
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    text-decoration-color 0.2s;
+  margin-top: 6px;
+}
+
+.closet3d-remove-btn:hover {
+  color: #8f3d2c;
+  text-decoration-color: currentColor;
+}
+
+.closet3d-panel-hole {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  width: 13px;
+  height: 13px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #23201a, #0d0b08);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.closet3d-label-slip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(380px, calc(100vw - 32px));
+  z-index: 6;
+  font-family: 'Literata', Georgia, 'Songti SC', serif;
+  color: #2b241a;
+  background:
+    repeating-linear-gradient(
+      transparent,
+      transparent 27px,
+      rgba(94, 118, 169, 0.28) 27px,
+      rgba(94, 118, 169, 0.28) 28px
+    ),
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  border-radius: 10px;
+  padding: 28px 36px 56px 44px;
+  box-shadow:
+    0 1px 0 #cfc8b8 inset,
+    0 24px 60px rgba(0, 0, 0, 0.6),
+    0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.closet3d-label-slip::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 18px;
+  border-left: 1.5px solid rgba(196, 90, 66, 0.5);
+}
+
+.closet3d-label-slip button:focus-visible,
+.closet3d-label-slip input:focus-visible {
+  outline: 2px solid #b4533c;
+  outline-offset: 2px;
+}
+
+.closet3d-label-hole {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  width: 13px;
+  height: 13px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #23201a, #0d0b08);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.closet3d-label-form-no {
+  font-family: 'American Typewriter', 'Courier New', monospace;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  line-height: 28px;
+  color: #4a4330;
+  text-align: center;
+  margin: 0 0 28px;
+}
+
+.closet3d-label-form-no small {
+  font-size: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+.closet3d-label-print {
+  font-family: 'American Typewriter', 'Courier New', monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #625a41;
+  line-height: 28px;
+}
+
+.closet3d-label-gap {
+  height: 28px;
+}
+
+.closet3d-label-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: none;
+  background: transparent;
+  font-family: 'Literata', Georgia, 'Songti SC', serif;
+  font-size: 21px;
+  font-style: italic;
+  color: #2b241a;
+  line-height: 28px;
+  padding: 0;
+  margin: 0;
+  caret-color: #b4533c;
+}
+
+.closet3d-label-input::placeholder {
+  color: #b6ad97;
+}
+
+.closet3d-label-input:focus {
+  outline: none;
+}
+
+.closet3d-label-editor-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.closet3d-label-save-btn {
+  flex: 1.6;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: Georgia, 'Songti SC', serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: #f6f4ed;
+  background: #2b241a;
+  border: none;
+  border-radius: 6px;
+  padding: 0;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    transform 0.15s;
+}
+
+.closet3d-label-save-btn:hover {
+  background: #3d3423;
+}
+
+.closet3d-label-save-btn:active {
+  transform: translateY(1px);
+}
+
+.closet3d-label-save-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.closet3d-label-cancel-btn {
+  flex: 1;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1.5px solid rgba(43, 36, 26, 0.5);
+  border-radius: 6px;
+  background: none;
+  color: #2b241a;
+  font-size: 14px;
+  font-family: Georgia, 'Songti SC', serif;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.closet3d-label-cancel-btn:hover {
+  background: rgba(43, 36, 26, 0.06);
+}
+
+.closet3d-label-cancel-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.reading-inscene-topbar {
+  position: absolute;
+  top: 18px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 9999;
+  pointer-events: auto;
+  animation: reading-ui-fade-in 0.3s ease;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+}
+
+.reading-back-btn,
+.reading-toc-btn {
+  background: rgba(30, 22, 16, 0.85);
+  border: 1px solid rgba(255, 244, 228, 0.24);
+  color: #f6efe2;
+  padding: 8px 18px;
+  border-radius: 10px;
+  font-family: 'Literata', Georgia, serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  outline: none;
+}
+
+.reading-back-btn:hover,
+.reading-toc-btn:hover {
+  background: rgba(48, 36, 26, 0.95);
+  border-color: rgba(255, 244, 228, 0.45);
+  transform: translateY(-1px);
+}
+
+.reading-hint {
+  color: rgba(255, 244, 228, 0.55);
+  font-family: 'Literata', Georgia, serif;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.reading-toc-drawer {
+  position: absolute;
+  top: 70px;
+  left: 24px;
+  width: min(380px, calc(100vw - 48px));
+  max-height: calc(100vh - 110px);
+  z-index: 10000;
+  background:
+    repeating-linear-gradient(
+      transparent,
+      transparent 27px,
+      rgba(94, 118, 169, 0.22) 27px,
+      rgba(94, 118, 169, 0.22) 28px
+    ),
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  border-radius: 12px;
+  box-shadow:
+    0 1px 0 #cfc8b8 inset,
+    0 24px 60px rgba(0, 0, 0, 0.65),
+    0 4px 16px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  padding: 24px 20px 20px 28px;
+  animation: reading-toc-slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.reading-toc-drawer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 14px;
+  border-left: 1.5px solid rgba(196, 90, 66, 0.45);
+}
+
+@keyframes reading-toc-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-24px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.reading-toc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(43, 36, 26, 0.15);
+}
+
+.reading-toc-title {
+  font-family: 'Cinzel', 'Literata', Georgia, serif;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  font-weight: 700;
+  color: #3b3022;
+}
+
+.reading-toc-close {
+  background: none;
+  border: none;
+  color: rgba(43, 36, 26, 0.5);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.reading-toc-close:hover {
+  color: #1a140d;
+}
+
+.reading-toc-list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 6px;
+  max-height: calc(100vh - 200px);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(43, 36, 26, 0.25) transparent;
+}
+
+.reading-toc-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  background: none;
+  border: none;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: 'Literata', Georgia, serif;
+  transition: all 0.15s ease;
+}
+
+.reading-toc-item:hover {
+  background: rgba(43, 36, 26, 0.08);
+  transform: translateX(3px);
+}
+
+.reading-toc-label {
+  font-size: 14px;
+  color: #2b241a;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.reading-toc-page {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 12px;
+  color: #7b6f5d;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.reading-toc-empty {
+  font-family: 'Literata', Georgia, serif;
+  font-style: italic;
+  font-size: 13px;
+  color: rgba(43, 36, 26, 0.6);
+  padding: 16px 0;
+  text-align: center;
+}
+
+@keyframes reading-ui-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 768px) {
+  .closet3d-panel {
+    top: auto;
+    right: 0;
+    left: 0;
+    bottom: 0;
+    transform: none;
+    width: auto;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    animation: closet3d-sheet-in 0.3s ease both;
+  }
+
+  .closet3d-label-slip {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: 100%;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    animation: closet3d-sheet-in 0.3s ease both;
+  }
+
+  .reading-hint {
+    display: none;
+  }
+
+  .reading-toc-drawer {
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+
+  @keyframes closet3d-sheet-in {
+    from {
+      transform: translateY(40px);
+      opacity: 0;
+    }
+    to {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
+}
+
+@media (max-width: 480px) {
+  .closet3d-label-slip,
+  .closet3d-panel {
+    padding-left: 32px;
+    padding-right: 24px;
+  }
+}

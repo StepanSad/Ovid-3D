@@ -1,0 +1,175 @@
+/* Сторінка «Про програму»: оверлей і аркуш (.upload-modal-overlay, .uf-doc, .uf-print, .uf-actions…) лежать у BookShelf.css */
+/* Оверлей починається під заголовком вікна (36 px), а не під ним: інакше верх аркуша ховається за кнопками вікна */
+.upload-modal-overlay.about-overlay {
+  padding: 52px 16px 16px;
+}
+
+/* .uf-doc.about-doc: двох класів досить, щоб перебити .uf-doc з BookShelf.css незалежно від порядку підключення */
+.uf-doc.about-doc {
+  max-width: 470px;
+  max-height: calc(100vh - 68px);
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.about-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 2px 0 18px;
+}
+
+.about-logo {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
+}
+
+.about-name {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+}
+
+.about-tagline {
+  margin-top: 3px;
+  font-size: 13px;
+  font-style: italic;
+  color: #625a41;
+}
+
+.about-row {
+  margin-bottom: 13px;
+}
+
+.about-value {
+  font-size: 15px;
+  font-style: italic;
+  font-weight: 600;
+  color: #2b241a;
+}
+
+.about-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  font-style: italic;
+  color: #625a41;
+}
+
+.about-sub--plain {
+  line-height: 1.45;
+}
+
+.about-update-text {
+  font-size: 13.5px;
+  font-style: italic;
+  font-weight: 600;
+  color: #2b241a;
+}
+
+.about-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 7px;
+}
+
+.about-btn {
+  height: 30px;
+  padding: 0 14px;
+  background: transparent;
+  border: 1.5px solid rgba(43, 36, 26, 0.45);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #2b241a;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.about-btn:hover {
+  background: rgba(43, 36, 26, 0.07);
+}
+
+.about-btn--primary {
+  background: #2b241a;
+  border-color: #2b241a;
+  color: #f6f4ed;
+}
+
+.about-btn--primary:hover {
+  background: #3d3423;
+}
+
+.about-progress {
+  height: 6px;
+  margin-top: 7px;
+  overflow: hidden;
+  background: rgba(43, 36, 26, 0.16);
+  border-radius: 3px;
+}
+
+.about-progress-bar {
+  height: 100%;
+  background: #2b241a;
+  border-radius: 3px;
+  transition: width 0.25s ease-out;
+}
+
+.about-link {
+  color: #8a3a26;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.about-link:hover {
+  color: #b4533c;
+}
+
+.about-toggle {
+  margin-top: 5px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: #2b241a;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.about-license {
+  margin: 8px 0 0;
+  padding: 8px 12px 2px;
+  max-height: 170px;
+  overflow: auto;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #3a3326;
+  background: rgba(43, 36, 26, 0.06);
+  border: 1px solid rgba(43, 36, 26, 0.22);
+  border-radius: 4px;
+}
+
+.about-license p {
+  margin: 0 0 8px;
+}
+
+.about-license p:first-child {
+  font-weight: 700;
+}
+
+.about-doc a:focus-visible,
+.about-doc button:focus-visible {
+  outline: 2px solid #b4533c;
+  outline-offset: 2px;
+}

@@ -1,0 +1,84 @@
+# Ovid Reader: що не потрапляє в репозиторій
+
+# залежності й результати збірки
+/node_modules
+/build
+/release
+/dist
+/coverage
+*.tsbuildinfo
+
+# локальне оточення та ключі
+.env
+.env.*
+.dev.vars
+
+# журнали, тимчасове, система й редактори
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# локальні налаштування Claude Code
+/.claude/
+
+# книжки й дані користувача (авторські права!)
+*.epub
+*.mobi
+*.azw3
+*.fb2
+*.pdf
+*.docx
+*.cbz
+*.db
+*.sqlite
+*.sqlite3
+/public/__tmp_*
+
+# ---------------------------------------------------------------------------
+# Файли оригінального веб-проєкту OVID (https://github.com/GabrielDrapor/ovid).
+# Вони лежать у цій теці, але до настільної програми не стосуються, тож у репозиторій не йдуть.
+# LICENSE навмисно НЕ в списку: оригінальну ліцензію треба зберігати.
+# ---------------------------------------------------------------------------
+/.github/workflows/deploy.yml
+/.github/workflows/test.yml
+/.github/workflows/update-visual-baselines.yml
+/docs/
+/services/
+/src-tauri/
+/tests/visual/
+/tests/unit/worker/
+/tests/unit/platform/
+/tests/unit/i18n.test.ts
+/tests/unit/components/BookShelf.test.tsx
+/tests/unit/components/ErrorBoundary.test.tsx
+/tests/unit/components/OnboardingTooltip.test.tsx
+/AGENTS.md
+/CLAUDE.md
+/CONTRIBUTING.md
+/SELF-HOSTING.md
+/README.zh-CN.md
+/README.ovid-web.md
+/.gitignore.ovid-web
+/Dockerfile
+/Dockerfile.import
+/docker-compose.yml
+/.dockerignore
+/wrangler.toml
+/wrangler.toml.example
+/playwright.config.ts
+/.prettierrc
+/.prettierignore
+/yarn.lock
+/logo.png

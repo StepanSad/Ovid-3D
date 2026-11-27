@@ -1,0 +1,461 @@
+/* Контейнер полиці */
+.bookshelf-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  background: #171210;
+}
+
+.bookshelf-wall {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  flex: 1 1 0%;
+}
+
+.bookshelf-wall.closet-mode {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.shelf-content {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.closet-suspense {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #171210;
+  z-index: 10;
+}
+
+.processing-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid rgba(255, 240, 220, 0.2);
+  border-top-color: rgba(255, 240, 220, 0.85);
+  border-radius: 50%;
+  animation: shelf-spin 0.9s linear infinite;
+}
+
+@keyframes shelf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Плаваючий док на полиці */
+.shelf-actions--floating {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(26, 19, 15, 0.78);
+  border: 1px solid rgba(255, 244, 228, 0.2);
+  padding: 8px 16px;
+  border-radius: 20px;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35);
+  user-select: none;
+}
+
+.shelf-actions--floating button {
+  font-family: 'Literata', Georgia, serif;
+}
+
+/* Меню тем та мови */
+.shelf-menu-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.shelf-theme-btn,
+.shelf-help-btn {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 244, 228, 0.2);
+  border-radius: 8px;
+  color: #f6efe2;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  padding: 0;
+}
+
+.shelf-theme-btn:hover,
+.shelf-help-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 244, 228, 0.4);
+  transform: translateY(-1px);
+}
+
+.shelf-theme-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+/* Позначка «є оновлення» на кнопці «?» і в меню */
+.shelf-help-btn {
+  position: relative;
+}
+
+.shelf-help-btn.has-update::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #d4a373;
+  box-shadow: 0 0 0 2px rgba(26, 19, 15, 0.92);
+}
+
+.shelf-help-badge {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 9px;
+  background: rgba(212, 163, 115, 0.22);
+  color: #d4a373;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dock-menu {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(24, 17, 13, 0.95);
+  border: 1px solid rgba(255, 244, 228, 0.22);
+  border-radius: 12px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+  min-width: 170px;
+  z-index: 100;
+  animation: dock-menu-fade 0.2s ease;
+}
+
+/* Меню «?» ширше за меню тем: у ньому пункт із позначкою «Є оновлення», і текст не повинен переноситись */
+.shelf-help-dropdown {
+  min-width: 220px;
+}
+
+.shelf-help-item {
+  white-space: nowrap;
+}
+
+@keyframes dock-menu-fade {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+.shelf-theme-option,
+.shelf-help-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  color: #f6efe2;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s;
+}
+
+.shelf-theme-option:hover,
+.shelf-help-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.shelf-theme-option.active {
+  background: rgba(212, 163, 115, 0.22);
+  color: #d4a373;
+  font-weight: 600;
+}
+
+.closet-dock-hint {
+  font-size: 12px;
+  color: rgba(255, 244, 228, 0.5);
+  font-style: italic;
+  letter-spacing: 0.02em;
+  padding-left: 6px;
+  border-left: 1px solid rgba(255, 244, 228, 0.15);
+}
+
+@media (max-width: 768px) {
+  .closet-dock-hint {
+    display: none;
+  }
+}
+
+/* Модальне вікно редагування книги (Пергаментний бланк Ovid) */
+.upload-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 8, 6, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 16px;
+  overflow: hidden;
+}
+
+.uf-doc {
+  width: 100%;
+  max-width: 420px;
+  max-height: calc(100vh - 40px);
+  background:
+    repeating-linear-gradient(
+      transparent,
+      transparent 27px,
+      rgba(94, 118, 169, 0.28) 27px,
+      rgba(94, 118, 169, 0.28) 28px
+    ),
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  border-radius: 10px;
+  padding: 24px 28px 24px 44px;
+  box-shadow:
+    0 1px 0 #cfc8b8 inset,
+    0 24px 60px rgba(0, 0, 0, 0.65),
+    0 4px 12px rgba(0, 0, 0, 0.4);
+  box-sizing: border-box;
+  position: relative;
+  overflow-y: auto;
+  font-family: 'Literata', Georgia, serif;
+  color: #2b241a;
+  user-select: none;
+}
+
+.uf-doc::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 18px;
+  border-left: 1.5px solid rgba(196, 90, 66, 0.5);
+  pointer-events: none;
+}
+
+.uf-form-no {
+  font-family: 'American Typewriter', 'Courier New', monospace;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #4a4330;
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.uf-form-no small {
+  font-size: inherit;
+  color: inherit;
+}
+
+.uf-print {
+  font-family: 'American Typewriter', 'Courier New', monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #625a41;
+  margin-bottom: 4px;
+}
+
+.uf-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.uf-btn-primary {
+  flex: 1.6;
+  height: 46px;
+  background: #2b241a;
+  color: #f6f4ed;
+  border: none;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  transition: background 0.2s, transform 0.1s;
+}
+
+.uf-btn-primary:hover {
+  background: #3d3423;
+}
+
+.uf-btn-primary:active {
+  transform: translateY(1px);
+}
+
+.uf-btn-quiet-paper {
+  flex: 1;
+  height: 46px;
+  background: transparent;
+  border: 1.5px solid rgba(43, 36, 26, 0.45);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #2b241a;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.uf-btn-quiet-paper:hover {
+  background: rgba(43, 36, 26, 0.06);
+}
+
+.uf-hole {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #23201a, #0d0b08);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+  margin: 16px auto 0;
+}
+
+/* Кнопка читання «‹» та оверлей підготовки книги */
+.reading-inscene-topbar {
+  position: absolute;
+  top: 20px;
+  left: 24px;
+  z-index: 9999;
+  pointer-events: auto;
+  animation: reading-ui-fade-in 0.3s ease;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.reading-back-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  background: rgba(30, 22, 16, 0.75);
+  border: 1px solid rgba(255, 244, 228, 0.22);
+  color: #f6efe2;
+  border-radius: 50%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 26px;
+  font-weight: 300;
+  line-height: 1;
+  padding-bottom: 3px;
+  padding-right: 2px;
+  cursor: pointer !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  outline: none;
+}
+
+.reading-back-btn:hover {
+  background: rgba(48, 36, 26, 0.95);
+  border-color: rgba(255, 244, 228, 0.45);
+  transform: scale(1.08);
+}
+
+.closet3d-parsing-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 15, 12, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #f6efe2;
+  font-family: 'Literata', Georgia, serif;
+  user-select: none;
+}
+
+.closet3d-parsing-title {
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  color: #f6efe2;
+  font-weight: 500;
+}
+
+.closet3d-parsing-bar-container {
+  width: min(280px, 70vw);
+  height: 6px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.closet3d-parsing-bar {
+  height: 100%;
+  background: #d4a373;
+  border-radius: 3px;
+  transition: width 0.15s ease-out;
+}
+
+.closet3d-parsing-pct {
+  font-size: 13px;
+  color: rgba(255, 244, 228, 0.7);
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+@keyframes reading-ui-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
