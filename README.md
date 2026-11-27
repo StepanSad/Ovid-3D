@@ -24,7 +24,6 @@
 </p>
 
 <p align="center">
-  <img src="screenshots/shelf.jpg" alt="The 3D bookshelf with three classics" height="250"/>
   <img width="2559" height="1385" alt="Expand, organize, and customize your own shelf with wallpapers" src="https://github.com/user-attachments/assets/74b7b43e-8d71-404d-a118-ed232df2e4c4"/>
   <img width="454" height="453" alt="A wide variety of wallpapers to personalize your cozy space" src="https://github.com/user-attachments/assets/7414c842-9b31-4837-b69c-341e62a6306a" />
 
