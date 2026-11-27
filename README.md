@@ -59,7 +59,7 @@
 
 ### Для розробників
 
-Потрібні Node.js 20+ і npm.
+Потрібні Node.js 26 LTS або новіший (з npm 11.20+: зі старішим npm `npm ci` вважає `package-lock.json` неповним).
 
 ```powershell
 git clone https://github.com/StepanSad/Ovid-3D.git
@@ -111,7 +111,7 @@ New versions show up on the About page (the “?” button on the shelf → “A
 
 ### For developers
 
-Node.js 20+ and npm are required.
+Node.js 26 LTS or newer is required (with npm 11.20+: an older npm considers `package-lock.json` incomplete and `npm ci` fails).
 
 ```powershell
 git clone https://github.com/StepanSad/Ovid-3D.git
