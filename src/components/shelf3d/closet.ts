@@ -279,14 +279,18 @@ export function layoutCloset(
     const bounds: { id: number; start: number; end: number }[] = [];
     let start = left;
     let prevId = 0;
+    // Перегородка стоїть на дошці й заходить у товщу дошки над нею (або в кришку): тема може зробити дошки
+    // тоншими (сталь), і тоді під дошкою не лишається щілини. 5 мм недобору до верхньої грані дошки —
+    // щоб торці не лежали в одній площині з поверхнею, на якій стоять книжки (мерехтіння).
+    const partitionHeight = row < rows - 1 ? ROW_HEIGHT - 0.005 : rowClearHeight(row, rows) + 0.005;
     for (const d of divs) {
       bounds.push({ id: prevId, start, end: d.x - PARTITION_T / 2 });
       partitions.push({
         id: d.id,
         row,
         x: d.x,
-        y: rowFloorY(row) + rowClearHeight(row, rows) / 2,
-        height: rowClearHeight(row, rows),
+        y: rowFloorY(row) + partitionHeight / 2,
+        height: partitionHeight,
       });
       start = d.x + PARTITION_T / 2;
       prevId = d.id;

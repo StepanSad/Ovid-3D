@@ -1,0 +1,2219 @@
+/* ───── Довідка «Клавіші й жести»: аркуш (оверлей і .uf-doc — з BookShelf.css / AboutDialog.css) ───── */
+.uf-doc.shortcuts-doc {
+  max-width: 800px;
+  max-height: calc(100vh - 68px);
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+
+.shortcuts-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 22px;
+  min-height: 0;
+  flex: 1;
+}
+
+.shortcuts-list {
+  min-height: 0;
+  max-height: calc(100vh - 230px);
+  overflow-y: auto;
+  padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(43, 36, 26, 0.25) transparent;
+}
+
+.shortcuts-group + .shortcuts-group {
+  margin-top: 12px;
+}
+
+.shortcuts-row {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: #2b241a;
+  font: 14px/1.3 'Literata', Georgia, serif;
+}
+
+.shortcuts-row:hover {
+  background: rgba(43, 36, 26, 0.06);
+}
+
+.shortcuts-row[aria-selected='true'] {
+  background: rgba(196, 90, 66, 0.12);
+  box-shadow: inset 3px 0 0 #a3402c;
+}
+
+.shortcuts-row:focus-visible {
+  outline: 2px solid rgba(196, 90, 66, 0.6);
+  outline-offset: 1px;
+}
+
+.shortcuts-caps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.sc-combo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+
+.sc-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: linear-gradient(#fbf6ec, #e9dfca);
+  border: 1px solid #bfae8c;
+  box-shadow: 0 2px 0 #a39070;
+  color: #2b241a;
+  font: 600 11.5px 'Literata', Georgia, serif;
+}
+
+.sc-mouse {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: rgba(43, 36, 26, 0.08);
+  color: #3b3022;
+  font: italic 600 11.5px 'Literata', Georgia, serif;
+  white-space: nowrap;
+}
+
+/* «Що нового»: позначки «нове» / «виправлено» замість клавіш */
+.wn-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font: 700 10px 'Literata', Georgia, serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.wn-badge--new {
+  border: 1px solid rgba(79, 122, 58, 0.38);
+  background: rgba(79, 122, 58, 0.14);
+  color: #3f6a2c;
+}
+
+.wn-badge--fixed {
+  border: 1px solid rgba(184, 145, 63, 0.42);
+  background: rgba(184, 145, 63, 0.14);
+  color: #7a5a1c;
+}
+
+.sc-plus,
+.sc-or {
+  font-size: 11px;
+  color: rgba(43, 36, 26, 0.55);
+}
+
+.sc-or {
+  font-style: italic;
+  margin: 0 2px;
+}
+
+.shortcuts-show {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shortcuts-caption-title {
+  font-weight: 700;
+  font-size: 15px;
+  color: #2b241a;
+}
+
+.shortcuts-caption-desc {
+  margin-top: 3px;
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.4;
+  color: #4f4634;
+}
+
+.shortcuts-hint {
+  font-size: 11.5px;
+  font-style: italic;
+  color: rgba(43, 36, 26, 0.5);
+}
+
+@media (max-width: 760px) {
+  .shortcuts-body {
+    grid-template-columns: 1fr;
+  }
+  .shortcuts-show {
+    order: -1;
+    align-items: center;
+  }
+  .shortcuts-list {
+    max-height: none;
+  }
+}
+
+/* ───── Сцени: усе в координатах сцени 300×190; кожна має свій цикл --loop ───── */
+.kd-stage {
+  --kd-paper: #efe7d4;
+  --kd-ink: rgba(72, 52, 32, 0.34);
+  --kd-mark: rgba(255, 206, 64, 0.85);
+  --kd-mark-strong: rgba(255, 150, 28, 0.95);
+  position: relative;
+  width: 300px;
+  height: 190px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 35%, #5a3d27 0%, #2b1b10 72%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 244, 228, 0.12),
+    0 6px 18px rgba(0, 0, 0, 0.35);
+  font-family: 'Literata', Georgia, serif;
+  user-select: none;
+}
+
+.kd-stage *,
+.kd-stage *::before,
+.kd-stage *::after {
+  box-sizing: border-box;
+}
+
+.kd-stage i {
+  display: block;
+  font-style: normal;
+}
+
+/* Книжка */
+.kd-book {
+  position: absolute;
+  left: 50px;
+  top: 26px;
+  width: 200px;
+  height: 126px;
+}
+
+.kd-cover {
+  position: absolute;
+  inset: -5px -7px -7px;
+  border-radius: 4px;
+  background: #24344e;
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.5);
+}
+
+.kd-page,
+.kd-turn {
+  position: absolute;
+  top: 0;
+  width: 100px;
+  height: 126px;
+  overflow: hidden;
+}
+
+.kd-page--l,
+.kd-turn--next.kd-turn--back,
+.kd-turn--prev.kd-turn--front {
+  left: 0;
+  background: linear-gradient(to left, rgba(0, 0, 0, 0.16), transparent 18%), var(--kd-paper);
+}
+
+.kd-page--r,
+.kd-turn--next.kd-turn--front,
+.kd-turn--prev.kd-turn--back {
+  left: 100px;
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.16), transparent 18%), var(--kd-paper);
+}
+
+.kd-text {
+  position: absolute;
+  inset: 14px 11px 16px;
+  background: repeating-linear-gradient(to bottom, var(--kd-ink) 0 2px, transparent 2px 8px);
+}
+
+/* Наступна сторінка — початок розділу: заголовок і текст нижче */
+.kd-text--chapter {
+  top: 46px;
+}
+
+.kd-text--chapter::before {
+  content: '';
+  position: absolute;
+  left: 24%;
+  right: 24%;
+  top: -24px;
+  height: 4px;
+  background: rgba(72, 52, 32, 0.6);
+}
+
+/* Попередня сторінка — з ілюстрацією */
+.kd-text--figure {
+  top: 66px;
+}
+
+.kd-text--figure::before {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: -52px;
+  height: 42px;
+  border-radius: 2px;
+  background: linear-gradient(135deg, rgba(110, 80, 50, 0.45), rgba(70, 90, 110, 0.4));
+}
+
+/* Аркуш, що перегортається (2D: половина стискається до корінця, друга розгортається з іншого боку) */
+.kd-turn {
+  z-index: 2;
+}
+
+.kd-turn--next.kd-turn--front,
+.kd-turn--prev.kd-turn--back {
+  transform-origin: 0 50%;
+}
+
+.kd-turn--next.kd-turn--back,
+.kd-turn--prev.kd-turn--front {
+  transform-origin: 100% 50%;
+}
+
+.kd-turn--next.kd-turn--front,
+.kd-turn--prev.kd-turn--back {
+  --skew: -8deg;
+}
+
+.kd-turn--next.kd-turn--back,
+.kd-turn--prev.kd-turn--front {
+  --skew: 8deg;
+}
+
+.kd-turn--front {
+  opacity: 0;
+}
+
+.kd-turn--back {
+  opacity: 0;
+}
+
+.kd-d-flipnext .kd-turn--front,
+.kd-d-flipprev .kd-turn--front {
+  animation: kd-turn-front var(--loop) infinite;
+}
+
+.kd-d-flipnext .kd-turn--back,
+.kd-d-flipprev .kd-turn--back {
+  animation: kd-turn-back var(--loop) infinite;
+}
+
+@keyframes kd-turn-front {
+  0% {
+    opacity: 0;
+    transform: scaleX(1);
+    filter: brightness(1);
+  }
+  8%,
+  24% {
+    opacity: 1;
+    transform: scaleX(1);
+    filter: brightness(1);
+    animation-timing-function: ease-in;
+  }
+  42% {
+    opacity: 1;
+    transform: scaleX(0.02) skewY(var(--skew));
+    filter: brightness(0.78);
+  }
+  42.5%,
+  100% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@keyframes kd-turn-back {
+  0%,
+  42% {
+    opacity: 0;
+    transform: scaleX(0.02) skewY(var(--skew));
+    filter: brightness(0.78);
+  }
+  42.5% {
+    opacity: 1;
+    transform: scaleX(0.04) skewY(var(--skew));
+    animation-timing-function: ease-out;
+  }
+  60%,
+  88% {
+    opacity: 1;
+    transform: scaleX(1) skewY(0deg);
+    filter: brightness(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+    filter: brightness(1);
+  }
+}
+
+/* Гортання мишею: аркуш іде за курсором */
+.kd-d-dragcorner .kd-turn--front {
+  animation: kd-drag-front var(--loop) infinite linear;
+}
+
+.kd-d-dragcorner .kd-turn--back {
+  animation: kd-drag-back var(--loop) infinite linear;
+}
+
+@keyframes kd-drag-front {
+  0% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+  8%,
+  26% {
+    opacity: 1;
+    transform: scaleX(1);
+    filter: brightness(1);
+  }
+  45% {
+    opacity: 1;
+    transform: scaleX(0.02) skewY(var(--skew));
+    filter: brightness(0.78);
+  }
+  45.5%,
+  100% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@keyframes kd-drag-back {
+  0%,
+  45% {
+    opacity: 0;
+    transform: scaleX(0.02) skewY(var(--skew));
+    filter: brightness(0.78);
+  }
+  45.5% {
+    opacity: 1;
+  }
+  64%,
+  88% {
+    opacity: 1;
+    transform: scaleX(1) skewY(0deg);
+    filter: brightness(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+.kd-d-dragcorner .kd-cursor {
+  animation: kd-drag-cursor var(--loop) infinite linear;
+}
+
+@keyframes kd-drag-cursor {
+  0% {
+    opacity: 0;
+    transform: translate(276px, 178px);
+  }
+  8% {
+    opacity: 1;
+    transform: translate(276px, 178px);
+  }
+  22% {
+    transform: translate(242px, 144px) scale(1);
+  }
+  26% {
+    transform: translate(242px, 144px) scale(0.85);
+  }
+  64% {
+    transform: translate(56px, 136px) scale(0.85);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(56px, 136px) scale(1);
+  }
+  86% {
+    opacity: 1;
+    transform: translate(56px, 136px);
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: translate(56px, 136px);
+  }
+}
+
+/* Зміст: стрічка й сторінки змісту */
+.kd-toc {
+  position: absolute;
+  top: 14px;
+  bottom: 16px;
+  width: 78px;
+  z-index: 1;
+  opacity: 0;
+  background:
+    repeating-linear-gradient(to bottom, rgba(72, 52, 32, 0.42) 0 2px, transparent 2px 10px) left 0 top 12px / 64% 100% no-repeat,
+    repeating-linear-gradient(to bottom, rgba(72, 52, 32, 0.6) 0 2px, transparent 2px 10px) right 0 top 12px / 10% 100% no-repeat,
+    var(--kd-paper);
+  animation: kd-toc var(--loop) infinite;
+}
+
+.kd-toc--l {
+  left: 11px;
+}
+
+.kd-toc--r {
+  left: 111px;
+}
+
+.kd-toc--l::before {
+  content: '';
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  top: 0;
+  height: 4px;
+  background: rgba(72, 52, 32, 0.65);
+}
+
+@keyframes kd-toc {
+  0%,
+  13% {
+    opacity: 0;
+  }
+  19%,
+  54% {
+    opacity: 1;
+  }
+  60%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.kd-ribbon {
+  position: absolute;
+  left: 196px;
+  top: 15px;
+  width: 46px;
+  height: 17px;
+  z-index: 3;
+  border-radius: 2px 2px 0 0;
+  background: #a3402c;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+
+.kd-ribbon span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff4e4;
+  font: 700 6.5px 'Literata', Georgia, serif;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.kd-ribbon-a {
+  animation: kd-rib-a var(--loop) infinite;
+}
+
+.kd-ribbon-b {
+  opacity: 0;
+  animation: kd-rib-b var(--loop) infinite;
+}
+
+@keyframes kd-rib-a {
+  0%,
+  13% {
+    opacity: 1;
+  }
+  16%,
+  56% {
+    opacity: 0;
+  }
+  59%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes kd-rib-b {
+  0%,
+  13% {
+    opacity: 0;
+  }
+  16%,
+  56% {
+    opacity: 1;
+  }
+  59%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Маркери пошуку на папері */
+.kd-mark {
+  position: absolute;
+  height: 8px;
+  border-radius: 2px;
+  z-index: 2;
+  mix-blend-mode: multiply;
+}
+
+.kd-mark--soft {
+  background: var(--kd-mark);
+}
+
+.kd-mark--strong {
+  background: var(--kd-mark-strong);
+}
+
+/* Пошук: панель виїжджає, книжка відсувається, слово набирається, маркер лягає на сторінку */
+.kd-d-search .kd-book {
+  animation: kd-search-book var(--loop) infinite;
+}
+
+@keyframes kd-search-book {
+  0%,
+  8% {
+    transform: translateX(0);
+  }
+  18%,
+  90% {
+    transform: translateX(40px);
+  }
+  98%,
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.kd-panel {
+  position: absolute;
+  left: 8px;
+  top: 18px;
+  width: 84px;
+  height: 132px;
+  padding: 9px 7px;
+  z-index: 4;
+  border-radius: 6px;
+  background:
+    repeating-linear-gradient(transparent 0 11px, rgba(94, 118, 169, 0.22) 11px 12px),
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
+  transform: translateX(-110px);
+  animation: kd-panel var(--loop) infinite;
+}
+
+@keyframes kd-panel {
+  0%,
+  8% {
+    transform: translateX(-110px);
+  }
+  18%,
+  90% {
+    transform: translateX(0);
+  }
+  98%,
+  100% {
+    transform: translateX(-110px);
+  }
+}
+
+.kd-panel-title {
+  width: 40%;
+  height: 3px;
+  margin-bottom: 8px;
+  background: rgba(59, 48, 34, 0.6);
+}
+
+.kd-panel-input {
+  display: block;
+  height: 15px;
+  margin-bottom: 8px;
+  padding: 0 4px;
+  overflow: hidden;
+  border: 1px solid rgba(196, 90, 66, 0.6);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.7);
+  color: #2b241a;
+  font: 7.5px/13px 'Literata', Georgia, serif;
+  white-space: nowrap;
+}
+
+.kd-typed {
+  display: inline-block;
+  white-space: nowrap;
+  clip-path: inset(0 100% 0 0);
+}
+
+.kd-d-search .kd-typed {
+  animation: kd-type-search var(--loop) infinite steps(var(--chars));
+}
+
+@keyframes kd-type-search {
+  0%,
+  22% {
+    clip-path: inset(0 100% 0 0);
+  }
+  40%,
+  90% {
+    clip-path: inset(0 0 0 0);
+  }
+  94%,
+  100% {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+.kd-panel-row {
+  height: 14px;
+  margin-top: 5px;
+  border-radius: 3px;
+  opacity: 0;
+  background:
+    linear-gradient(var(--kd-mark), var(--kd-mark)) 14px 5px / 18px 5px no-repeat,
+    linear-gradient(rgba(72, 52, 32, 0.35), rgba(72, 52, 32, 0.35)) 2px 6px / 58px 2px no-repeat;
+  animation: kd-rows var(--loop) infinite;
+}
+
+.kd-panel-input + .kd-panel-row {
+  background-color: rgba(255, 186, 60, 0.3);
+}
+
+@keyframes kd-rows {
+  0%,
+  42% {
+    opacity: 0;
+  }
+  46%,
+  90% {
+    opacity: 1;
+  }
+  94%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.kd-d-search .kd-mark--soft {
+  opacity: 0;
+  animation: kd-soft var(--loop) infinite;
+}
+
+@keyframes kd-soft {
+  0%,
+  44% {
+    opacity: 0;
+  }
+  48%,
+  90% {
+    opacity: 1;
+  }
+  94%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.kd-d-search .kd-mark--strong {
+  opacity: 0;
+  transform-origin: 0 50%;
+  animation: kd-strong var(--loop) infinite;
+}
+
+@keyframes kd-strong {
+  0%,
+  52% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  53% {
+    opacity: 1;
+    transform: scaleX(0);
+  }
+  60%,
+  90% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+/* Наступний / попередній збіг: яскравий маркер перескакує */
+.kd-d-searchnext .kd-mark--a {
+  animation: kd-mark-a var(--loop) infinite;
+}
+
+.kd-d-searchnext .kd-mark--b {
+  opacity: 0;
+  animation: kd-mark-b var(--loop) infinite;
+}
+
+@keyframes kd-mark-a {
+  0%,
+  23% {
+    opacity: 1;
+  }
+  25%,
+  63% {
+    opacity: 0;
+  }
+  65%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes kd-mark-b {
+  0%,
+  23% {
+    opacity: 0;
+  }
+  25%,
+  63% {
+    opacity: 1;
+  }
+  65%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Док під книжкою: ↓ ховає, ↑ показує */
+.kd-d-docktoggle .kd-book {
+  top: 18px;
+}
+
+.kd-dock {
+  position: absolute;
+  left: 127px;
+  top: 156px;
+  width: 46px;
+  height: 20px;
+  border-radius: 10px;
+  background: rgba(26, 19, 15, 0.88);
+  border: 1px solid rgba(255, 244, 228, 0.25);
+  color: #f6efe2;
+  font: 700 13px/18px 'Segoe UI Symbol', 'Segoe UI', sans-serif;
+  text-align: center;
+  animation: kd-dock var(--loop) infinite;
+}
+
+@keyframes kd-dock {
+  0%,
+  14% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  24%,
+  59% {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  69%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Коліщатко: наблизити книжку чи шафу */
+.kd-d-zoombook .kd-book {
+  transform-origin: 50% 58%;
+  animation: kd-zoom var(--loop) infinite ease-in-out;
+  --zoom: 1.26;
+}
+
+.kd-d-zoomshelf .kd-case {
+  transform-origin: 42% 46%;
+  animation: kd-zoom var(--loop) infinite ease-in-out;
+  --zoom: 1.34;
+}
+
+@keyframes kd-zoom {
+  0%,
+  12% {
+    transform: scale(1);
+  }
+  42%,
+  56% {
+    transform: scale(var(--zoom));
+  }
+  86%,
+  100% {
+    transform: scale(1);
+  }
+}
+
+.kd-d-zoombook .kd-wheel,
+.kd-d-zoomshelf .kd-wheel {
+  animation: kd-wheel var(--loop) infinite;
+}
+
+@keyframes kd-wheel {
+  0%,
+  12%,
+  27%,
+  42%,
+  56%,
+  71%,
+  86%,
+  100% {
+    transform: translateY(0);
+  }
+  20%,
+  34% {
+    transform: translateY(-1.5px);
+  }
+  64%,
+  78% {
+    transform: translateY(1.5px);
+  }
+}
+
+/* Закрити книжку: вона повертається на полицю */
+.kd-d-closebook .kd-case {
+  transform-origin: 50% 50%;
+  animation: kd-cb-case var(--loop) infinite;
+}
+
+@keyframes kd-cb-case {
+  0%,
+  14% {
+    opacity: 0.22;
+    transform: scale(0.94);
+  }
+  40%,
+  70% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  96%,
+  100% {
+    opacity: 0.22;
+    transform: scale(0.94);
+  }
+}
+
+.kd-d-closebook .kd-book {
+  z-index: 2;
+  transform-origin: 50% 100%;
+  animation: kd-cb-book var(--loop) infinite;
+}
+
+@keyframes kd-cb-book {
+  0%,
+  14% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  40%,
+  72% {
+    opacity: 0;
+    transform: translateY(36px) scale(0.32);
+  }
+  96%,
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Міні-шафа */
+.kd-case {
+  position: absolute;
+  left: 44px;
+  top: 16px;
+  width: 212px;
+  height: 140px;
+}
+
+.kd-case-back {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #2a1a10, #1d120b);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.6);
+}
+
+.kd-case-top {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 8px;
+  background: linear-gradient(#8a5a36, #6e4529);
+}
+
+.kd-case-board {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  background: linear-gradient(#8a5a36, #5e3b22 6px, #3f2716);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.45);
+}
+
+.kd-case-board--1 {
+  top: 62px;
+  height: 6px;
+}
+
+/* нижня полиця разом із цоколем */
+.kd-case-board--2 {
+  top: 120px;
+  height: 20px;
+}
+
+.kd-case-side {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 100%;
+  z-index: 1;
+  background: linear-gradient(90deg, #7a4d2e, #5a3820);
+}
+
+.kd-case-side--l {
+  left: 0;
+}
+
+.kd-case-side--r {
+  right: 0;
+}
+
+.kd-row {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  height: 42px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.kd-row--1 {
+  top: 20px;
+}
+
+.kd-row--2 {
+  top: 78px;
+}
+
+.kd-spine {
+  flex-shrink: 0;
+  border-radius: 1px;
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.16),
+    inset -1px 0 0 rgba(0, 0, 0, 0.28);
+}
+
+.kd-spine-gap {
+  width: 11px;
+  flex-shrink: 0;
+}
+
+/* Курсор і кільце утримання */
+.kd-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  opacity: 0;
+  transform-origin: 0 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+
+.kd-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  opacity: 0;
+  overflow: visible;
+}
+
+.kd-ring circle {
+  fill: none;
+  stroke-width: 3;
+}
+
+.kd-ring-track {
+  stroke: rgba(255, 244, 228, 0.28);
+}
+
+.kd-ring-fill {
+  stroke: #f0cf73;
+  stroke-linecap: round;
+  stroke-dasharray: 56.55;
+  stroke-dashoffset: 56.55;
+  transform: rotate(-90deg);
+  transform-origin: 13px 13px;
+}
+
+/* Переставити книжку: натиснули й одразу потягли */
+.kd-spine--mover {
+  position: absolute;
+  left: 113px;
+  top: 38px;
+  width: 11px;
+  height: 40px;
+  z-index: 3;
+  background: #b0662a;
+  animation: kd-mover var(--loop) infinite;
+}
+
+@keyframes kd-mover {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  6%,
+  24% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  28% {
+    transform: translate(0, -6px);
+  }
+  56% {
+    transform: translate(83px, 52px);
+  }
+  60%,
+  88% {
+    opacity: 1;
+    transform: translate(83px, 58px);
+  }
+  96%,
+  100% {
+    opacity: 0;
+    transform: translate(83px, 58px);
+  }
+}
+
+.kd-d-movebook .kd-cursor {
+  animation: kd-mb-cursor var(--loop) infinite;
+}
+
+@keyframes kd-mb-cursor {
+  0% {
+    opacity: 0;
+    transform: translate(244px, 176px);
+  }
+  8% {
+    opacity: 1;
+    transform: translate(244px, 176px);
+  }
+  22% {
+    transform: translate(117px, 54px) scale(1);
+  }
+  24% {
+    transform: translate(117px, 54px) scale(0.85);
+  }
+  28% {
+    transform: translate(117px, 48px) scale(0.85);
+  }
+  56% {
+    transform: translate(200px, 100px) scale(0.85);
+  }
+  60% {
+    transform: translate(200px, 106px) scale(0.85);
+  }
+  62% {
+    opacity: 1;
+    transform: translate(200px, 106px) scale(1);
+  }
+  76% {
+    opacity: 1;
+    transform: translate(236px, 150px);
+  }
+  84%,
+  100% {
+    opacity: 0;
+    transform: translate(236px, 150px);
+  }
+}
+
+/* Перегородка: утримання на полиці ставить, на перегородці — прибирає. Це дошка корпусу, а не книжка: від нижньої
+   полиці до верхньої (як справжня перегородка між дошками), деревом, як боки шафи. Вставляється, а не росте. */
+.kd-divider {
+  position: absolute;
+  left: 149px;
+  top: 84px;
+  width: 6px;
+  height: 52px;
+  z-index: 2;
+  opacity: 0;
+  background: linear-gradient(90deg, #8f5f3a, #6e4529 55%, #4f311c);
+  box-shadow:
+    2px 0 4px rgba(0, 0, 0, 0.45),
+    -1px 0 0 rgba(255, 220, 170, 0.12);
+  transform-origin: 50% 50%;
+  animation: kd-divider var(--loop) infinite;
+}
+
+@keyframes kd-divider {
+  0%,
+  37% {
+    opacity: 0;
+    transform: scaleY(0.82);
+  }
+  42%,
+  72% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  77%,
+  100% {
+    opacity: 0;
+    transform: scaleY(0.82);
+  }
+}
+
+.kd-d-divider .kd-cursor {
+  animation: kd-dv-cursor var(--loop) infinite;
+}
+
+@keyframes kd-dv-cursor {
+  0% {
+    opacity: 0;
+    transform: translate(244px, 176px);
+  }
+  8% {
+    opacity: 1;
+    transform: translate(244px, 176px);
+  }
+  18%,
+  44% {
+    opacity: 1;
+    transform: translate(151px, 112px);
+  }
+  50%,
+  76% {
+    opacity: 1;
+    transform: translate(153px, 116px);
+  }
+  86%,
+  100% {
+    opacity: 0;
+    transform: translate(200px, 150px);
+  }
+}
+
+.kd-d-divider .kd-ring {
+  animation: kd-dv-ring var(--loop) infinite;
+}
+
+@keyframes kd-dv-ring {
+  0%,
+  18% {
+    opacity: 0;
+    transform: translate(138px, 99px);
+  }
+  20%,
+  38% {
+    opacity: 1;
+    transform: translate(138px, 99px);
+  }
+  42%,
+  50% {
+    opacity: 0;
+    transform: translate(138px, 99px);
+  }
+  52% {
+    opacity: 0;
+    transform: translate(140px, 103px);
+  }
+  54%,
+  72% {
+    opacity: 1;
+    transform: translate(140px, 103px);
+  }
+  76%,
+  100% {
+    opacity: 0;
+    transform: translate(140px, 103px);
+  }
+}
+
+.kd-d-divider .kd-ring-fill {
+  animation: kd-dv-fill var(--loop) infinite;
+}
+
+@keyframes kd-dv-fill {
+  0%,
+  20% {
+    stroke-dashoffset: 56.55;
+  }
+  38%,
+  48% {
+    stroke-dashoffset: 0;
+  }
+  50%,
+  54% {
+    stroke-dashoffset: 56.55;
+  }
+  72%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Розтягнути шафу: утримання на боці, потім тягнути */
+.kd-d-stretch .kd-case-back,
+.kd-d-stretch .kd-case-top,
+.kd-d-stretch .kd-case-board {
+  transform-origin: 0 50%;
+  animation: kd-st-wide var(--loop) infinite;
+}
+
+@keyframes kd-st-wide {
+  0%,
+  40% {
+    transform: scaleX(1);
+  }
+  68%,
+  88% {
+    transform: scaleX(1.17);
+  }
+  98%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.kd-d-stretch .kd-case-side--r {
+  animation: kd-st-side var(--loop) infinite;
+}
+
+@keyframes kd-st-side {
+  0%,
+  40% {
+    transform: translateX(0);
+  }
+  68%,
+  88% {
+    transform: translateX(36px);
+  }
+  98%,
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.kd-d-stretch .kd-cursor {
+  animation: kd-st-cursor var(--loop) infinite;
+}
+
+@keyframes kd-st-cursor {
+  0% {
+    opacity: 0;
+    transform: translate(276px, 176px);
+  }
+  8% {
+    opacity: 1;
+    transform: translate(276px, 176px);
+  }
+  18%,
+  40% {
+    transform: translate(251px, 88px) scale(1);
+  }
+  42% {
+    transform: translate(251px, 88px) scale(0.85);
+  }
+  68% {
+    transform: translate(287px, 88px) scale(0.85);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(287px, 88px) scale(1);
+  }
+  86%,
+  100% {
+    opacity: 0;
+    transform: translate(287px, 88px);
+  }
+}
+
+.kd-d-stretch .kd-ring {
+  animation: kd-st-ring var(--loop) infinite;
+}
+
+@keyframes kd-st-ring {
+  0%,
+  18% {
+    opacity: 0;
+    transform: translate(238px, 75px);
+  }
+  20%,
+  38% {
+    opacity: 1;
+    transform: translate(238px, 75px);
+  }
+  42%,
+  100% {
+    opacity: 0;
+    transform: translate(238px, 75px);
+  }
+}
+
+.kd-d-stretch .kd-ring-fill {
+  animation: kd-st-fill var(--loop) infinite;
+}
+
+@keyframes kd-st-fill {
+  0%,
+  20% {
+    stroke-dashoffset: 56.55;
+  }
+  38%,
+  90% {
+    stroke-dashoffset: 0;
+  }
+  92%,
+  100% {
+    stroke-dashoffset: 56.55;
+  }
+}
+
+/* Поставити книжку на місце: клац по порожньому — і книжка стає туди */
+.kd-ghost {
+  position: absolute;
+  left: 168px;
+  top: 38px;
+  width: 13px;
+  height: 40px;
+  z-index: 2;
+  opacity: 0;
+  border: 1px dashed rgba(255, 232, 190, 0.75);
+  border-radius: 2px;
+  color: rgba(255, 232, 190, 0.9);
+  font: 700 10px/38px 'Literata', Georgia, serif;
+  text-align: center;
+  animation: kd-ghost var(--loop) infinite;
+}
+
+@keyframes kd-ghost {
+  0%,
+  15% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  19% {
+    opacity: 1;
+  }
+  24% {
+    transform: scale(0.9);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  40%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.kd-spine--new {
+  position: absolute;
+  left: 168px;
+  top: 38px;
+  width: 13px;
+  height: 40px;
+  z-index: 3;
+  opacity: 0;
+  background: #2f6f73;
+  animation: kd-newbook var(--loop) infinite;
+}
+
+@keyframes kd-newbook {
+  0%,
+  40% {
+    opacity: 0;
+    transform: translateY(-30px);
+  }
+  54%,
+  90% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  96%,
+  100% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+}
+
+.kd-d-addbook .kd-cursor {
+  animation: kd-ab-cursor var(--loop) infinite;
+}
+
+@keyframes kd-ab-cursor {
+  0% {
+    opacity: 0;
+    transform: translate(244px, 176px);
+  }
+  8% {
+    opacity: 1;
+    transform: translate(244px, 176px);
+  }
+  18% {
+    transform: translate(174px, 60px) scale(1);
+  }
+  23% {
+    transform: translate(174px, 60px) scale(0.85);
+  }
+  27% {
+    opacity: 1;
+    transform: translate(174px, 60px) scale(1);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(226px, 140px);
+  }
+  50%,
+  100% {
+    opacity: 0;
+    transform: translate(226px, 140px);
+  }
+}
+
+/* Підписати секцію: клац по табличці — бланк — назва на табличці */
+.kd-plaque {
+  position: absolute;
+  left: 128px;
+  top: 76px;
+  width: 36px;
+  height: 10px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1.5px;
+  background: linear-gradient(#e0c27a, #b8913f);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.kd-plaque-text {
+  color: #3a2a12;
+  font: 700 5.5px 'Literata', Georgia, serif;
+  white-space: nowrap;
+  opacity: 0;
+  animation: kd-plaque-text var(--loop) infinite;
+}
+
+@keyframes kd-plaque-text {
+  0%,
+  60% {
+    opacity: 0;
+  }
+  66%,
+  90% {
+    opacity: 1;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.kd-slip {
+  position: absolute;
+  left: 98px;
+  top: 94px;
+  width: 96px;
+  height: 40px;
+  padding: 7px 8px;
+  z-index: 4;
+  opacity: 0;
+  border-radius: 4px;
+  background: linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.55);
+  transform-origin: 50% 0;
+  animation: kd-slip var(--loop) infinite;
+}
+
+.kd-slip-print {
+  width: 46%;
+  height: 2px;
+  margin-bottom: 7px;
+  background: rgba(59, 48, 34, 0.55);
+}
+
+.kd-slip .kd-typed {
+  color: #2b241a;
+  font: italic 600 9px 'Literata', Georgia, serif;
+  animation: kd-type-label var(--loop) infinite steps(var(--chars));
+}
+
+@keyframes kd-slip {
+  0%,
+  24% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  30%,
+  58% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  63%,
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes kd-type-label {
+  0%,
+  33% {
+    clip-path: inset(0 100% 0 0);
+  }
+  50%,
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.kd-d-label .kd-cursor {
+  animation: kd-lb-cursor var(--loop) infinite;
+}
+
+@keyframes kd-lb-cursor {
+  0% {
+    opacity: 0;
+    transform: translate(244px, 176px);
+  }
+  8% {
+    opacity: 1;
+    transform: translate(244px, 176px);
+  }
+  18% {
+    transform: translate(146px, 81px) scale(1);
+  }
+  22% {
+    transform: translate(146px, 81px) scale(0.85);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(146px, 81px) scale(1);
+  }
+  32% {
+    opacity: 1;
+    transform: translate(214px, 150px);
+  }
+  38%,
+  100% {
+    opacity: 0;
+    transform: translate(214px, 150px);
+  }
+}
+
+/* Ця довідка (F1): аркуш виїжджає знизу поверх шафи */
+.kd-d-help .kd-case {
+  opacity: 0.55;
+}
+
+.kd-sheet {
+  position: absolute;
+  left: 62px;
+  top: 22px;
+  width: 176px;
+  height: 130px;
+  padding: 10px 10px 0 12px;
+  z-index: 4;
+  border-radius: 5px;
+  background:
+    repeating-linear-gradient(transparent 0 13px, rgba(94, 118, 169, 0.2) 13px 14px),
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+  transform: translateY(190px);
+  animation: kd-sheet var(--loop) infinite;
+}
+
+@keyframes kd-sheet {
+  0%,
+  12% {
+    transform: translateY(190px);
+    animation-timing-function: ease-out;
+  }
+  26%,
+  86% {
+    transform: translateY(0);
+    animation-timing-function: ease-in;
+  }
+  96%,
+  100% {
+    transform: translateY(190px);
+  }
+}
+
+.kd-sheet-title {
+  width: 40%;
+  height: 3px;
+  margin: 0 auto 10px;
+  background: rgba(59, 48, 34, 0.55);
+}
+
+.kd-sheet-row {
+  width: 92px;
+  height: 14px;
+  margin-bottom: 5px;
+  border-radius: 3px;
+  background:
+    linear-gradient(#fbf6ec, #e2d6bd) 3px 2px / 14px 10px no-repeat,
+    linear-gradient(rgba(72, 52, 32, 0.4), rgba(72, 52, 32, 0.4)) 24px 6px / 60px 2px no-repeat;
+}
+
+.kd-sheet-row--on {
+  background-color: rgba(196, 90, 66, 0.16);
+  box-shadow: inset 2px 0 0 #a3402c;
+}
+
+.kd-sheet-stage {
+  position: absolute;
+  right: 10px;
+  top: 24px;
+  width: 62px;
+  height: 44px;
+  border-radius: 4px;
+  background: radial-gradient(ellipse at 50% 35%, #5a3d27 0%, #2b1b10 72%);
+}
+
+.kd-sheet-stage::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: 11px;
+  width: 34px;
+  height: 22px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, #efe7d4 46%, rgba(0, 0, 0, 0.22) 50%, #efe7d4 54%);
+  box-shadow: 0 0 0 2px #24344e;
+}
+
+/* Повний екран */
+.kd-d-fullscreen {
+  background: linear-gradient(135deg, #1b2431, #10141b);
+}
+
+.kd-window {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: radial-gradient(ellipse at 50% 35%, #5a3d27 0%, #2b1b10 72%);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(255, 255, 255, 0.12);
+  transform: scale(0.7);
+  animation: kd-fs-win var(--loop) infinite ease-in-out;
+}
+
+@keyframes kd-fs-win {
+  0%,
+  16% {
+    transform: scale(0.7);
+    border-radius: 6px;
+  }
+  32%,
+  58% {
+    transform: scale(1);
+    border-radius: 0;
+  }
+  74%,
+  100% {
+    transform: scale(0.7);
+    border-radius: 6px;
+  }
+}
+
+.kd-window-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 14px;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+  background: #120d0a;
+  animation: kd-fs-bar var(--loop) infinite;
+}
+
+.kd-window-bar i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(246, 239, 226, 0.55);
+}
+
+@keyframes kd-fs-bar {
+  0%,
+  18% {
+    opacity: 1;
+  }
+  28%,
+  62% {
+    opacity: 0;
+  }
+  72%,
+  100% {
+    opacity: 1;
+  }
+}
+
+.kd-window .kd-case {
+  top: 30px;
+}
+
+/* «Що нового»: тема «сталь» — спершу видно лише кульки (як було), потім рама висувається й по хрому біжить відблиск */
+.kd-case--steel .kd-case-back {
+  background: linear-gradient(180deg, #4a4f56, #383c42);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.45);
+}
+
+.kd-case--steel .kd-case-top,
+.kd-case--steel .kd-case-board {
+  background: linear-gradient(#e4e7ea, #b9bec4 70%, #9ca2a9);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35);
+}
+
+.kd-case--steel .kd-case-top {
+  top: 2px;
+  height: 5px;
+}
+
+.kd-case--steel .kd-case-board--1 {
+  top: 63px;
+  height: 4px;
+}
+
+.kd-case--steel .kd-case-board--2 {
+  top: 121px;
+  height: 19px;
+}
+
+.kd-case--steel .kd-case-side {
+  width: 5px;
+  background: linear-gradient(90deg, #d3d7dc, #a9aeb5);
+}
+
+.kd-case--steel .kd-case-side--l {
+  left: 1.5px;
+}
+
+.kd-case--steel .kd-case-side--r {
+  right: 1.5px;
+}
+
+.kd-chrome {
+  position: absolute;
+  z-index: 2;
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.kd-chrome-rail {
+  left: 4px;
+  width: 204px;
+  height: 4px;
+  background: linear-gradient(180deg, #ffffff 0%, #dfe5ea 35%, #8f98a2 60%, #eef2f6 100%);
+  animation: kd-chrome-rail var(--loop) infinite;
+}
+
+.kd-chrome-post {
+  top: 4px;
+  width: 4px;
+  height: 119px;
+  transform-origin: 50% 0;
+  background: linear-gradient(90deg, #ffffff 0%, #dfe5ea 35%, #8f98a2 60%, #eef2f6 100%);
+  animation: kd-chrome-post var(--loop) infinite;
+}
+
+.kd-chrome-rail::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95) 50%, transparent) no-repeat;
+  background-size: 40px 100%;
+  background-position: -40px 0;
+  animation: kd-chrome-shine var(--loop) infinite;
+}
+
+.kd-chrome-ball {
+  position: absolute;
+  z-index: 3;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0 18%, #c9d0d8 40%, #6f7882 100%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+@keyframes kd-chrome-rail {
+  0%,
+  30% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  31% {
+    opacity: 1;
+  }
+  48%,
+  92% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes kd-chrome-post {
+  0%,
+  30% {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  31% {
+    opacity: 1;
+  }
+  48%,
+  92% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes kd-chrome-shine {
+  0%,
+  52% {
+    background-position: -40px 0;
+  }
+  80%,
+  100% {
+    background-position: 244px 0;
+  }
+}
+
+/* «Що нового»: картка книжки — виділення тягнуть за картку й відпускають, а картка лишається */
+.kd-d-editcard .kd-case {
+  opacity: 0.4;
+}
+
+.kd-card {
+  position: absolute;
+  left: 70px;
+  top: 30px;
+  width: 160px;
+  height: 118px;
+  padding: 12px 12px 0;
+  z-index: 4;
+  border-radius: 5px;
+  background:
+    repeating-linear-gradient(transparent 0 13px, rgba(94, 118, 169, 0.2) 13px 14px),
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+}
+
+.kd-card-print {
+  width: 30%;
+  height: 2px;
+  margin-bottom: 6px;
+  background: rgba(59, 48, 34, 0.55);
+}
+
+.kd-card-print--short {
+  width: 22%;
+  margin-top: 12px;
+}
+
+.kd-field {
+  display: block;
+  height: 18px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(43, 36, 26, 0.45);
+  color: #2b241a;
+  font: italic 600 9.5px/18px 'Literata', Georgia, serif;
+  white-space: nowrap;
+}
+
+.kd-field-text {
+  position: relative;
+  z-index: 0;
+}
+
+.kd-selection {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  bottom: -2px;
+  width: 0;
+  z-index: -1;
+  border-radius: 2px;
+  background: rgba(90, 140, 230, 0.42);
+  animation: kd-select var(--loop) infinite;
+}
+
+@keyframes kd-select {
+  0%,
+  18% {
+    width: 0;
+    opacity: 1;
+  }
+  34%,
+  88% {
+    width: calc(100% + 4px);
+    opacity: 1;
+  }
+  96%,
+  100% {
+    width: calc(100% + 4px);
+    opacity: 0;
+  }
+}
+
+.kd-card-swatches {
+  width: 98px;
+  height: 10px;
+  margin-top: 2px;
+  background:
+    radial-gradient(circle, #7a2e22 0 4px, transparent 4.5px) 0 0 / 14px 10px no-repeat,
+    radial-gradient(circle, #2c4a6b 0 4px, transparent 4.5px) 14px 0 / 14px 10px no-repeat,
+    radial-gradient(circle, #3e5a3a 0 4px, transparent 4.5px) 28px 0 / 14px 10px no-repeat,
+    radial-gradient(circle, #8a6a2a 0 4px, transparent 4.5px) 42px 0 / 14px 10px no-repeat,
+    radial-gradient(circle, #4a3a5e 0 4px, transparent 4.5px) 56px 0 / 14px 10px no-repeat;
+}
+
+.kd-card-ok {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #4f7a3a;
+  color: #fff;
+  font: 700 11px/18px 'Segoe UI', sans-serif;
+  text-align: center;
+  opacity: 0;
+  transform: scale(0.6);
+  animation: kd-ok var(--loop) infinite;
+}
+
+@keyframes kd-ok {
+  0%,
+  60% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  66%,
+  88% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  96%,
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+.kd-d-editcard .kd-cursor {
+  animation: kd-ec-cursor var(--loop) infinite;
+}
+
+@keyframes kd-ec-cursor {
+  0% {
+    opacity: 0;
+    transform: translate(150px, 176px);
+  }
+  6% {
+    opacity: 1;
+    transform: translate(150px, 176px);
+  }
+  14% {
+    transform: translate(88px, 54px) scale(1);
+  }
+  18% {
+    transform: translate(88px, 54px) scale(0.85);
+  }
+  54% {
+    transform: translate(258px, 166px) scale(0.85);
+  }
+  58% {
+    opacity: 1;
+    transform: translate(258px, 166px) scale(1);
+  }
+  86% {
+    opacity: 1;
+    transform: translate(258px, 166px);
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: translate(258px, 166px);
+  }
+}
+
+/* «Живі» клавіші внизу сцени: натискаються саме тоді, коли починається дія */
+.kd-inputs {
+  position: absolute;
+  left: 10px;
+  bottom: 9px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kd-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.kd-plus {
+  color: rgba(246, 239, 226, 0.75);
+  font: 700 10px 'Literata', Georgia, serif;
+}
+
+.kd-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid #b9a98a;
+  background: linear-gradient(#f8f2e6, #e4d9c3);
+  box-shadow:
+    0 2px 0 #9c8a66,
+    0 3px 6px rgba(0, 0, 0, 0.35);
+  color: #2b241a;
+  font: 600 11px 'Literata', Georgia, serif;
+  line-height: 1;
+}
+
+.kd-key--live {
+  animation: kd-press var(--loop) infinite;
+  animation-delay: calc(var(--loop) * var(--at));
+}
+
+.kd-key--twice {
+  animation-name: kd-press-twice;
+}
+
+@keyframes kd-press {
+  0%,
+  9%,
+  100% {
+    transform: translateY(0);
+    background: linear-gradient(#f8f2e6, #e4d9c3);
+    box-shadow:
+      0 2px 0 #9c8a66,
+      0 3px 6px rgba(0, 0, 0, 0.35);
+  }
+  3%,
+  6% {
+    transform: translateY(2px);
+    background: linear-gradient(#fff6dc, #f3dfae);
+    box-shadow:
+      0 0 0 #9c8a66,
+      0 0 10px 2px rgba(255, 200, 90, 0.75);
+  }
+}
+
+@keyframes kd-press-twice {
+  0%,
+  9%,
+  42%,
+  51%,
+  100% {
+    transform: translateY(0);
+    background: linear-gradient(#f8f2e6, #e4d9c3);
+    box-shadow:
+      0 2px 0 #9c8a66,
+      0 3px 6px rgba(0, 0, 0, 0.35);
+  }
+  3%,
+  6%,
+  45%,
+  48% {
+    transform: translateY(2px);
+    background: linear-gradient(#fff6dc, #f3dfae);
+    box-shadow:
+      0 0 0 #9c8a66,
+      0 0 10px 2px rgba(255, 200, 90, 0.75);
+  }
+}
+
+.kd-mouse-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 244, 228, 0.22);
+  background: rgba(20, 14, 10, 0.72);
+  color: #f6efe2;
+  font: italic 600 10.5px 'Literata', Georgia, serif;
+  white-space: nowrap;
+}
+
+.kd-mouse {
+  flex-shrink: 0;
+}
+
+/* Без анімацій — нерухомий кадр із середини дії */
+@media (prefers-reduced-motion: reduce) {
+  .kd-stage *,
+  .kd-stage *::before {
+    animation-play-state: paused !important;
+    animation-delay: calc(var(--loop) * -0.5) !important;
+  }
+}

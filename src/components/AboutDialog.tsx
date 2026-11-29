@@ -12,6 +12,7 @@ import {
 } from '../about/aboutInfo';
 import { LICENSE_TEXT } from '../about/licenseText';
 import { useUpdateState } from '../updates/useUpdateState';
+import { useBackdropClose } from './useBackdropClose';
 import './AboutDialog.css';
 
 const LICENSE_PARAGRAPHS = licenseParagraphs(LICENSE_TEXT);
@@ -138,6 +139,7 @@ export const AboutDialog: React.FC<AboutDialogProps> = ({ open, onClose }) => {
   const [copied, setCopied] = useState(false);
   const docRef = useRef<HTMLDivElement>(null);
   const copiedTimer = useRef<number | undefined>(undefined);
+  const backdrop = useBackdropClose(onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -203,7 +205,7 @@ export const AboutDialog: React.FC<AboutDialogProps> = ({ open, onClose }) => {
   const runtime = info ? formatRuntimeLine(info) : '';
 
   return (
-    <div className="upload-modal-overlay about-overlay" onClick={onClose}>
+    <div className="upload-modal-overlay about-overlay" {...backdrop}>
       <div
         ref={docRef}
         className="uf-doc about-doc"

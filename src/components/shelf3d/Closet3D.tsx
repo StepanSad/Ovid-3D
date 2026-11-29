@@ -4,10 +4,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { BOOK_DEPTH } from './layout';
+import { BOOK_DEPTH, BOOK_HEIGHT, ROW_HEIGHT } from './layout';
 import {
   BOARD_T,
   FLOOR_Y,
+  HEADROOM,
   PARTITION_T,
   PLINTH_H,
   SIDE_T,
@@ -32,6 +33,10 @@ export const CASE_FRONT_Z = CASE_Z + CASE_DEPTH / 2;
 export const CASE_BACK_Z = CASE_Z - CASE_DEPTH / 2;
 /** Дошки трохи виступають уперед відносно стінок, інакше їхні передні грані «б'ються» (z-fighting). */
 const BOARD_FRONT_PROTRUDE = 0.012;
+/** Кришка глибша за полиці: по 1 см спереду й ззаду. */
+const CAP_EXTRA_DEPTH = 0.02;
+/** Радіус хромованих трубок рами («сталь»). */
+const CHROME_R = 0.018;
 const PLAQUE_H = 0.086;
 const PLAQUE_FONT_PX = 60;
 
@@ -106,20 +111,23 @@ export function Bookcase({ layout, themeId, interactive, onHoldStart, onHoverKin
   const cx = (L + R) / 2;
   const bottomY = FLOOR_Y + PLINTH_H; // низ нижньої дошки
   const capUnder = capUnderY(rows);
-  const height = capUnder - bottomY;
-  const midY = (capUnder + bottomY) / 2;
   const sideH = capUnder + BOARD_T - FLOOR_Y;
+  // Задня стінка: низ — у цоколі, верх — на 1 см у кришці, бо тонша кришка «сталі» (3,2 см) інакше
+  // лишала над собою смужку задньої стінки
+  const backBottom = bottomY - BOARD_T / 2;
+  const backH = capUnder + 0.01 - backBottom;
+  const backY = backBottom + backH / 2;
 
   const boardTex = useWoodTexture('boards');
   const sideTex = useWoodTexture('sides');
   const backTex = useWoodTexture('back');
   useEffect(() => {
-    backTex.repeat.set(width / 3.2, (height + BOARD_T) / 3.2);
-  }, [backTex, width, height]);
+    backTex.repeat.set(width / 3.2, backH / 3.2);
+  }, [backTex, width, backH]);
 
   // Геометрія з UV у світових одиницях (boxUV.ts): текстура повторюється, а не розтягується з шафою
   const boardGeo = useMemo(() => makeBoxWorldUV(R - L + 0.04, BOARD_T, CASE_DEPTH + BOARD_FRONT_PROTRUDE), [L, R]);
-  const capGeo = useMemo(() => makeBoxWorldUV(width + 0.03, BOARD_T, CASE_DEPTH + BOARD_FRONT_PROTRUDE + 0.02), [width]);
+  const capGeo = useMemo(() => makeBoxWorldUV(width + 0.03, BOARD_T, CASE_DEPTH + BOARD_FRONT_PROTRUDE + CAP_EXTRA_DEPTH), [width]);
   const sideGeo = useMemo(() => makeBoxWorldUV(SIDE_T, sideH, CASE_DEPTH, { vertical: true }), [sideH]);
   const plinthGeo = useMemo(() => makeBoxWorldUV(Math.max(0.1, width - 0.1), PLINTH_H, CASE_DEPTH - 0.1), [width]);
   const partitionGeos = useMemo(() => {
@@ -202,9 +210,20 @@ export function Bookcase({ layout, themeId, interactive, onHoldStart, onHoverKin
   const structRef = useRef<ShelfStructure>({ ...initialTheme.current.structure });
   const boardMeshes = useRef<THREE.Mesh[]>([]);
   const sideMeshes = useRef<THREE.Mesh[]>([]);
+  // Деталі на всю зовнішню ширину (кришка, задня стінка, цоколь): тоншають разом зі стінками
+  const outerMeshes = useRef<THREE.Mesh[]>([]);
+  const cavityMeshes = useRef<THREE.Mesh[]>([]);
   const chromeGroup = useRef<THREE.Group>(null);
   boardMeshes.current = [];
   sideMeshes.current = [];
+  outerMeshes.current = [];
+  cavityMeshes.current = [];
+  const fitOuter = (base: number, extra: number) => (m: THREE.Mesh | null) => {
+    if (m) {
+      m.userData.fitOuter = { base, extra };
+      outerMeshes.current.push(m);
+    }
+  };
 
   useFrame((_, delta) => {
     const k = 1 - Math.exp(-delta * 3.5);
@@ -231,20 +250,54 @@ export function Bookcase({ layout, themeId, interactive, onHoldStart, onHoverKin
       m.scale.y = s.boardScale;
       m.position.y = m.userData.anchor === 'bottom' ? m.userData.anchorY + half : m.userData.anchorY - half;
     }
+    // Внутрішня грань стінки лишається на місці (там стоять книжки), тоншає вона назовні; верх — на 3 мм
+    // нижче верху кришки, хоч яка вона товста (урівень грані «б'ються» — видно згори)
+    const sideT = SIDE_T * s.sideScale;
+    const sideHNow = capUnder + BOARD_T * s.boardScale - 0.003 - FLOOR_Y;
     for (const m of sideMeshes.current) {
       m.scale.x = s.sideScale;
-      // Внутрішня грань стінки лишається на місці (там стоять книжки), товщає/тоншає назовні
-      if (m.userData.sideSign) m.position.x = m.userData.sideSign < 0 ? L - (SIDE_T * s.sideScale) / 2 : R + (SIDE_T * s.sideScale) / 2;
+      if (m.userData.sideSign) {
+        m.position.x = m.userData.sideSign < 0 ? L - sideT / 2 : R + sideT / 2;
+        m.scale.y = sideHNow / sideH;
+        m.position.y = FLOOR_Y + sideHNow / 2;
+      }
+    }
+    // Кришка, задня стінка й цоколь не виступають за тонші стінки
+    const outerW = R - L + 2 * sideT;
+    for (const m of outerMeshes.current) {
+      const { base, extra } = m.userData.fitOuter;
+      m.scale.x = Math.max(0.1, outerW + extra) / base;
+    }
+    // Тінь у ниші доходить до самої дошки над нею (тонка дошка інакше лишала світлу смужку)
+    for (const m of cavityMeshes.current) {
+      const r = m.userData.row as number;
+      const h = r < rows - 1 ? ROW_HEIGHT - BOARD_T * s.boardScale : BOOK_HEIGHT + HEADROOM;
+      m.scale.y = h / m.userData.baseH;
+      m.position.y = rowFloorY(r) + h / 2;
     }
   });
 
+  // Хромована рама видна лише в темі «сталь», тож будується під її тонкі стінки й дошки: стійки — по
+  // осях стінок, поперечки — від стійки до стійки, нічого не стирчить назовні. Вісь трубок — на передній
+  // площині корпусу (як у старій шафі): трубка виступає на 6 мм перед гранню дошки й на CHROME_R перед
+  // стінкою. Глибше вона ховається в тонких дошках і стінках, і видно лише кульки. Кришка глибша за
+  // полиці, тож її поперечка з кульками висунута ще на стільки ж.
   const chromeFrame = useMemo(() => {
-    const steel = getShelfTheme('steel');
-    const t = BOARD_T * steel.structure.boardScale;
-    const ys = layout.rowCenters.map((_, r) => rowFloorY(r) - t / 2);
-    ys.push(capUnder + t / 2);
-    return { xs: [L - SIDE_T / 2, R + SIDE_T / 2], ys, frontZ: CASE_FRONT_Z - 0.02, t };
-  }, [layout.rowCenters, capUnder, L, R]);
+    const steel = getShelfTheme('steel').structure;
+    const t = BOARD_T * steel.boardScale;
+    const sideT = SIDE_T * steel.sideScale;
+    const frontZ = CASE_FRONT_Z;
+    const rails = layout.rowCenters.map((_, r) => ({ y: rowFloorY(r) - t / 2, z: frontZ }));
+    rails.push({ y: capUnder + t / 2, z: frontZ + CAP_EXTRA_DEPTH / 2 });
+    return {
+      xs: [L - sideT / 2, R + sideT / 2],
+      rails,
+      frontZ,
+      railLength: R - L + sideT,
+      postY: (bottomY + capUnder + t) / 2,
+      postLength: capUnder + t - bottomY,
+    };
+  }, [layout.rowCenters, capUnder, L, R, bottomY]);
 
   // Розтягування: підсвічуємо зону, за яку тягнуть
   const [hover, setHover] = useState<HoldKind | null>(null);
@@ -290,15 +343,17 @@ export function Bookcase({ layout, themeId, interactive, onHoldStart, onHoverKin
   const grab = (e: ThreeEvent<PointerEvent>): HoldPayload => ({ grab: { x: e.point.x, y: e.point.y } });
   const zoneZ = CASE_FRONT_Z + 0.03;
   const glowColor = getShelfTheme(themeId).ghost;
+  // Зовнішня грань стінок у поточній темі (у «сталі» стінки тонші)
+  const glowSideT = SIDE_T * getShelfTheme(themeId).structure.sideScale;
 
   return (
     <group>
       {/* Задня стінка */}
-      <mesh position={[cx, midY, -BOOK_DEPTH / 2 - 0.09]} receiveShadow material={caseMats.back}>
-        <boxGeometry args={[width, height + BOARD_T, 0.06]} />
+      <mesh ref={fitOuter(width, 0)} position={[cx, backY, -BOOK_DEPTH / 2 - 0.09]} receiveShadow material={caseMats.back}>
+        <boxGeometry args={[width, backH, 0.06]} />
       </mesh>
-      <mesh position={[cx, midY, -BOOK_DEPTH / 2 - 0.055]} material={caseMats.plainBack}>
-        <planeGeometry args={[width, height + BOARD_T]} />
+      <mesh ref={fitOuter(width, 0)} position={[cx, backY, -BOOK_DEPTH / 2 - 0.055]} material={caseMats.plainBack}>
+        <planeGeometry args={[width, backH]} />
       </mesh>
 
       {/* Бічні стінки — від підлоги до кришки */}
@@ -320,7 +375,13 @@ export function Bookcase({ layout, themeId, interactive, onHoldStart, onHoverKin
       ))}
 
       {/* Цоколь */}
-      <mesh position={[cx, FLOOR_Y + PLINTH_H / 2, CASE_Z - 0.03]} receiveShadow material={caseMats.side} geometry={plinthGeo} />
+      <mesh
+        ref={fitOuter(Math.max(0.1, width - 0.1), -0.1)}
+        position={[cx, FLOOR_Y + PLINTH_H / 2, CASE_Z - 0.03]}
+        receiveShadow
+        material={caseMats.side}
+        geometry={plinthGeo}
+      />
 
       {/* Кришка */}
       <mesh
@@ -329,6 +390,7 @@ export function Bookcase({ layout, themeId, interactive, onHoldStart, onHoverKin
             m.userData.anchor = 'bottom';
             m.userData.anchorY = capUnder;
             boardMeshes.current.push(m);
+            fitOuter(width + 0.03, 0.03)(m);
           }
         }}
         position={[cx, capUnder + BOARD_T / 2, CASE_Z + BOARD_FRONT_PROTRUDE / 2]}
@@ -374,14 +436,14 @@ export function Bookcase({ layout, themeId, interactive, onHoldStart, onHoverKin
 
       {/* Хромована рама (тема «сталь») */}
       <group ref={chromeGroup} visible={false}>
-        {chromeFrame.ys.map((y, i) => (
-          <mesh key={`ct-h-${i}`} position={[cx, y, chromeFrame.frontZ]} rotation={[0, 0, Math.PI / 2]} material={caseMats.chrome}>
-            <cylinderGeometry args={[0.018, 0.018, width - 0.06, 12]} />
+        {chromeFrame.rails.map((rail, i) => (
+          <mesh key={`ct-h-${i}`} position={[cx, rail.y, rail.z]} rotation={[0, 0, Math.PI / 2]} material={caseMats.chrome}>
+            <cylinderGeometry args={[CHROME_R, CHROME_R, chromeFrame.railLength, 12]} />
           </mesh>
         ))}
         {chromeFrame.xs.map((x, i) => (
-          <mesh key={`ct-v-${i}`} position={[x, (bottomY + capUnder + BOARD_T) / 2, chromeFrame.frontZ]} material={caseMats.chrome}>
-            <cylinderGeometry args={[0.018, 0.018, height + BOARD_T, 12]} />
+          <mesh key={`ct-v-${i}`} position={[x, chromeFrame.postY, chromeFrame.frontZ]} material={caseMats.chrome}>
+            <cylinderGeometry args={[CHROME_R, CHROME_R, chromeFrame.postLength, 12]} />
           </mesh>
         ))}
         {layout.partitions.map((p) => (
@@ -390,8 +452,8 @@ export function Bookcase({ layout, themeId, interactive, onHoldStart, onHoverKin
           </mesh>
         ))}
         {chromeFrame.xs.flatMap((x, xi) =>
-          chromeFrame.ys.map((y, yi) => (
-            <mesh key={`cb-${xi}-${yi}`} position={[x, y, chromeFrame.frontZ]} material={caseMats.chrome}>
+          chromeFrame.rails.map((rail, yi) => (
+            <mesh key={`cb-${xi}-${yi}`} position={[x, rail.y, rail.z]} material={caseMats.chrome}>
               <sphereGeometry args={[0.032, 16, 12]} />
             </mesh>
           ))
@@ -399,11 +461,23 @@ export function Bookcase({ layout, themeId, interactive, onHoldStart, onHoverKin
       </group>
 
       {/* Тінь усередині ниш */}
+      {/* Тінь усередині ниш: на всю ширину між стінками (краї ховаються в стінках), висота — у useFrame */}
       {layout.rowCenters.map((_, r) => {
         const clear = rowClearHeight(r, rows);
         return (
-          <mesh key={`cavity-${r}`} position={[cx, rowFloorY(r) + clear / 2, -BOOK_DEPTH / 2 - 0.05]} raycast={() => null}>
-            <planeGeometry args={[Math.max(0.1, R - L - 0.1), clear]} />
+          <mesh
+            key={`cavity-${r}`}
+            ref={(m) => {
+              if (m) {
+                m.userData.row = r;
+                m.userData.baseH = clear;
+                cavityMeshes.current.push(m);
+              }
+            }}
+            position={[cx, rowFloorY(r) + clear / 2, -BOOK_DEPTH / 2 - 0.05]}
+            raycast={() => null}
+          >
+            <planeGeometry args={[Math.max(0.1, R - L + 0.04), clear]} />
             <meshBasicMaterial map={cavityTex} transparent depthWrite={false} />
           </mesh>
         );
@@ -440,10 +514,10 @@ export function Bookcase({ layout, themeId, interactive, onHoldStart, onHoverKin
           position={
             stretchEdge === 'top'
               ? [cx, capUnder + BOARD_T + 0.012, CASE_FRONT_Z + 0.02]
-              : [stretchEdge === 'left' ? L - SIDE_T : R + SIDE_T, (FLOOR_Y + capUnder + BOARD_T) / 2, CASE_FRONT_Z + 0.02]
+              : [stretchEdge === 'left' ? L - glowSideT : R + glowSideT, (FLOOR_Y + capUnder + BOARD_T) / 2, CASE_FRONT_Z + 0.02]
           }
         >
-          <planeGeometry args={stretchEdge === 'top' ? [width, 0.024] : [0.024, sideH]} />
+          <planeGeometry args={stretchEdge === 'top' ? [R - L + 2 * glowSideT, 0.024] : [0.024, sideH]} />
           <meshBasicMaterial color={glowColor} transparent opacity={0.85} depthWrite={false} toneMapped={false} />
         </mesh>
       )}
@@ -581,7 +655,9 @@ export function ShelfPlaque({ plaque, editable, onEdit, isClickBlocked }: Plaque
     [editable, onEdit, plaque, isClickBlocked]
   );
 
-  const z = CASE_FRONT_Z + BOARD_FRONT_PROTRUDE + 0.006;
+  // Перед хромованою трубкою «сталі» (її передній край — на CHROME_R перед корпусом), інакше табличка
+  // з нею в одній площині; у дерев'яних темах — на 1 см перед гранню дошки
+  const z = CASE_FRONT_Z + CHROME_R + 0.004;
   return (
     <group>
       <mesh position={[plaque.x, plaque.y, z]} renderOrder={5} raycast={() => null}>

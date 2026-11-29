@@ -944,3 +944,219 @@
     animation-duration: 1ms;
   }
 }
+
+/* ───── Читання: док інструментів («⋮») і пошук у книжці ───── */
+.shelf-actions--floating.reading-dock {
+  z-index: 9999;
+  pointer-events: auto;
+  /* backwards: після появи трансформацію знову задає сам док — інакше переходу «сховати» не було б */
+  animation: reading-dock-in 0.3s ease backwards;
+  transition:
+    opacity 0.35s ease,
+    transform 0.35s ease,
+    visibility 0s linear 0s;
+}
+
+/* Сховано: з'їжджає вниз і гасне; visibility — вже після переходу, щоб кнопка не ловила Tab */
+.shelf-actions--floating.reading-dock.reading-dock--hidden {
+  opacity: 0;
+  transform: translateX(-50%) translateY(28px);
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity 0.35s ease,
+    transform 0.35s ease,
+    visibility 0s linear 0.35s;
+}
+
+@keyframes reading-dock-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+.reading-dock-more {
+  font-family: 'Segoe UI Symbol', 'Segoe UI', sans-serif;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.reading-dock-item kbd {
+  margin-left: auto;
+  padding-left: 18px;
+  font-family: inherit;
+  font-size: 11px;
+  opacity: 0.55;
+}
+
+.reading-search {
+  position: absolute;
+  top: 70px;
+  left: 24px;
+  width: min(380px, calc(100vw - 48px));
+  max-height: calc(100% - 190px);
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 18px 16px 28px;
+  background:
+    repeating-linear-gradient(
+      transparent,
+      transparent 27px,
+      rgba(94, 118, 169, 0.22) 27px,
+      rgba(94, 118, 169, 0.22) 28px
+    ),
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  border-radius: 12px;
+  box-shadow:
+    0 1px 0 #cfc8b8 inset,
+    0 24px 60px rgba(0, 0, 0, 0.65),
+    0 4px 16px rgba(0, 0, 0, 0.4);
+  color: #2b241a;
+  font-family: 'Literata', Georgia, serif;
+  pointer-events: auto;
+  animation: reading-toc-slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.reading-search::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 14px;
+  border-left: 1.5px solid rgba(196, 90, 66, 0.45);
+}
+
+.reading-search-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(43, 36, 26, 0.15);
+  user-select: none;
+}
+
+.reading-search-title {
+  font-family: 'Cinzel', 'Literata', Georgia, serif;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #3b3022;
+}
+
+.reading-search-close {
+  background: none;
+  border: none;
+  color: rgba(43, 36, 26, 0.5);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.reading-search-close:hover {
+  color: #1a140d;
+}
+
+.reading-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(43, 36, 26, 0.22);
+  border-radius: 8px;
+  font: 15px 'Literata', Georgia, serif;
+  color: #2b241a;
+  outline: none;
+}
+
+.reading-search-input:focus {
+  border-color: rgba(196, 90, 66, 0.7);
+  box-shadow: 0 0 0 3px rgba(196, 90, 66, 0.15);
+}
+
+.reading-search-input::placeholder {
+  color: rgba(43, 36, 26, 0.42);
+}
+
+.reading-search-status {
+  margin: 10px 2px 6px;
+  font-size: 12px;
+  font-style: italic;
+  color: rgba(43, 36, 26, 0.62);
+  user-select: none;
+}
+
+.reading-search-list {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: -8px;
+  padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(43, 36, 26, 0.25) transparent;
+}
+
+.reading-search-item {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: #2b241a;
+  font: 13.5px/1.4 'Literata', Georgia, serif;
+  transition: background 0.15s ease;
+}
+
+.reading-search-item:hover {
+  background: rgba(43, 36, 26, 0.08);
+}
+
+.reading-search-item.current {
+  background: rgba(255, 186, 60, 0.28);
+}
+
+.reading-search-snippet {
+  flex: 1;
+  min-width: 0;
+}
+
+.reading-search-snippet mark {
+  background: rgba(255, 208, 64, 0.85);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.reading-search-page {
+  flex-shrink: 0;
+  min-width: 26px;
+  text-align: right;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 12px;
+  font-weight: 600;
+  color: #7b6f5d;
+  font-variant-numeric: tabular-nums;
+}
+
+.reading-search-more {
+  padding: 8px 8px 2px;
+  font-size: 12px;
+  font-style: italic;
+  color: rgba(43, 36, 26, 0.55);
+  user-select: none;
+}

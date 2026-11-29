@@ -11,6 +11,9 @@ import { isPdfBuffer } from '../utils/fileFormat';
 import { FORMAT_NAMES, SUPPORTED_ACCEPT, convertToEpub, detectFormat } from '../utils/convert/toEpub';
 import { useI18n } from '../i18n';
 import { AboutDialog } from './AboutDialog';
+import { ShortcutsDialog } from './shortcuts/ShortcutsDialog';
+import { WhatsNewDialog } from './whatsNew/WhatsNewDialog';
+import { WHATS_NEW_SEEN_KEY, WHATS_NEW_VERSION, whatsNewOnStart } from './whatsNew/whatsNew';
 import { useUpdateState } from '../updates/useUpdateState';
 import { hasUpdateToInstall } from '../updates/updateState';
 import { db, BookRecord } from '../db';
@@ -37,6 +40,7 @@ import {
   renderWallpaperTile,
   saveWallpaperPref,
 } from './shelf3d/wallpapers';
+import { useBackdropClose } from './useBackdropClose';
 import './BookShelf.css';
 
 const BookShelf3D = React.lazy(() => import('./shelf3d/BookShelf3D'));
@@ -261,6 +265,12 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
   const [closet, setCloset] = useState<ClosetState | null>(null);
   const [wallpaper, setWallpaper] = useState(loadWallpaperPref);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
+  // «Що нового» — один раз після оновлення (див. whatsNewOnStart)
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const closeWhatsNew = useCallback(() => setWhatsNewOpen(false), []);
+  const whatsNewChecked = useRef(false);
   // Автооновлення: позначка на кнопці «?», коли знайдено нову версію (деталі й кнопки в «Про програму»)
   const { state: updateState } = useUpdateState();
   const updateReady = hasUpdateToInstall(updateState);
@@ -270,6 +280,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
   const pendingTargetSlot = useRef<{ row: number; col: number } | null>(null);
 
   const [editingBook, setEditingBook] = useState<BookRecord | null>(null);
+  const editBackdrop = useBackdropClose(() => setEditingBook(null));
   const [editTitle, setEditTitle] = useState('');
   const [editAuthor, setEditAuthor] = useState('');
   const [editColor, setEditColor] = useState('#162238');
@@ -288,6 +299,41 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [editingBook, openDockMenu]);
+
+  // F1 — довідка «Клавіші й жести» звідусіль (і з полиці, і під часу читання); ще раз F1 — закрити.
+  // Поверх іншої картки (редагування, «Про програму», «Що нового») не відкриваємо.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'F1') return;
+      e.preventDefault();
+      if (editingBook || aboutOpen || whatsNewOpen) return;
+      setOpenDockMenu(null);
+      setShortcutsOpen((open) => !open);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editingBook, aboutOpen, whatsNewOpen]);
+
+  // Перший запуск оновленої програми: коли бібліотека завантажилась, один раз показуємо «Що нового»
+  useEffect(() => {
+    if (loading || whatsNewChecked.current) return;
+    whatsNewChecked.current = true;
+    let seen: string | null = null;
+    try {
+      seen = localStorage.getItem(WHATS_NEW_SEEN_KEY);
+    } catch {
+      /* сховище недоступне — просто не покажемо */
+    }
+    const { show, markSeen } = whatsNewOnStart(seen, books.length > 0);
+    if (markSeen) {
+      try {
+        localStorage.setItem(WHATS_NEW_SEEN_KEY, WHATS_NEW_VERSION);
+      } catch {
+        /* без сховища аркуш з'явиться й наступного разу — не біда */
+      }
+    }
+    if (show) setWhatsNewOpen(true);
+  }, [loading, books.length]);
 
   // Мініатюри шпалер для меню (малюються один раз)
   const wallpaperThumbs = useMemo(() => {
@@ -727,7 +773,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
               progressMap={bookProgressMap}
               translationProgress={new Map()}
               currentUserId={1}
-              isModalOpen={!!editingBook || aboutOpen}
+              isModalOpen={!!editingBook || aboutOpen || shortcutsOpen || whatsNewOpen}
               onRead={onSelectBook || (() => {})}
               onDelete={handleDeleteBook}
               onEdit={handleOpenEdit}
@@ -740,7 +786,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
           </Suspense>
 
           {/* Плаваючий док — видимий на полиці, ховається суто під час читання або модалки */}
-          {!isReadingMode && !editingBook && !aboutOpen && (
+          {!isReadingMode && !editingBook && !aboutOpen && !shortcutsOpen && !whatsNewOpen && (
             <div ref={dockRef} className="shelf-actions shelf-actions--floating">
               <button
                 type="button"
@@ -900,6 +946,19 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
                       type="button"
                       className="shelf-help-item shelf-help-item-btn"
                       onClick={() => {
+                        setShortcutsOpen(true);
+                        setOpenDockMenu(null);
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" style={{ flexShrink: 0 }}>
+                        <path d="M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z" />
+                      </svg>
+                      <span>{t?.shortcuts?.menuItem || 'Клавіші й жести'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="shelf-help-item shelf-help-item-btn"
+                      onClick={() => {
                         setAboutOpen(true);
                         setOpenDockMenu(null);
                       }}
@@ -924,7 +983,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
 
       {/* Модальне вікно редагування в стилі бланка Ovid */}
       {editingBook && (
-        <div className="upload-modal-overlay" onClick={() => setEditingBook(null)}>
+        <div className="upload-modal-overlay" {...editBackdrop}>
           <div className="uf-doc" onClick={(e) => e.stopPropagation()}>
             <div className="uf-form-no">
               {t?.editModal?.formNo || 'КАРТКА КНИГИ'} <small>· {t?.editModal?.formKind || 'РЕДАГУВАННЯ'}</small>
@@ -1164,6 +1223,8 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
       )}
 
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <ShortcutsDialog open={shortcutsOpen} onClose={closeShortcuts} />
+      <WhatsNewDialog open={whatsNewOpen} onClose={closeWhatsNew} />
     </div>
   );
 };

@@ -54,6 +54,9 @@ import {
 import { seededRandom } from './woodTexture';
 import { getShelfTheme, loadShelfThemePref } from './shelfThemes';
 import { ReadingDesk3D } from './ReadingDesk3D';
+import { BookSearchPanel, READING_DOCK_AUTOHIDE_MS, ReadingDock } from './ReadingTools';
+import { useAutoHide } from './useAutoHide';
+import type { PageHighlight } from './bookSearch';
 import { parseFullEpub, LAYOUT_VERSION } from './useBookPages';
 import { CONTACT_SHADOW_OPACITY, getContactShadowTexture } from './contactShadow';
 import { isPdfBuffer } from '../../utils/fileFormat';
@@ -885,6 +888,85 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
   const turnNextRef = useRef<(() => void) | null>(null);
   const turnPrevRef = useRef<(() => void) | null>(null);
   const jumpToPageRef = useRef<((page: number) => void) | null>(null);
+  const searchJumpRef = useRef<((page: number) => void) | null>(null);
+  const searchPanelRef = useRef<HTMLDivElement>(null);
+
+  // Пошук у книжці (Ctrl+F або «⋮» у доку читання)
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocus, setSearchFocus] = useState(0);
+  const [searchHighlights, setSearchHighlights] = useState<Map<number, PageHighlight[]> | null>(null);
+  const searchOpenRef = useRef(searchOpen);
+  searchOpenRef.current = searchOpen;
+  /** Лівий аркуш розвороту, що зараз розгорнутий */
+  const readingSpreadRef = useRef(0);
+  /** Розворот, на якому закрили пошук: підсвітка лишається, доки з нього не перегорнули */
+  const searchKeptOnRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setSearchOpen(false);
+    setSearchQuery('');
+    setSearchHighlights(null);
+    searchKeptOnRef.current = null;
+  }, [readingBook?.uuid]);
+
+  const openSearch = useCallback(() => {
+    setSearchOpen(true);
+    setSearchFocus((n) => n + 1);
+  }, []);
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    searchKeptOnRef.current = readingSpreadRef.current;
+  }, []);
+
+  const handleSearchJump = useCallback((page: number) => {
+    searchJumpRef.current?.(page);
+  }, []);
+
+  // Док читання сам ховається через 10 с; ↓ ховає одразу, ↑ чи клавіші інструмента (Ctrl+F) показують знову
+  const {
+    visible: dockVisible,
+    show: showDock,
+    hide: hideDock,
+    setHeld: setDockHeld,
+  } = useAutoHide(!!readingBook, READING_DOCK_AUTOHIDE_MS, readingBook?.uuid);
+
+  // Клавіші, поки читаємо (Ctrl+F — у будь-якій розкладці). Набране в полі пошуку сюди не доходить.
+  useEffect(() => {
+    if (!readingBook) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyF') {
+        e.preventDefault();
+        showDock();
+        openSearch();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        showDock();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        hideDock();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [readingBook, openSearch, showDock, hideDock]);
+
+  // Esc при відкритому пошуку закриває пошук, а не книжку: ловимо раніше за обробники столу й полиці
+  useEffect(() => {
+    if (!searchOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeSearch();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [searchOpen, closeSearch]);
 
   const shelfTheme = shelfThemeProp ?? loadShelfThemePref();
   const initialRoom = useRef(getShelfTheme(loadShelfThemePref()).room);
@@ -1045,6 +1127,12 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
         const pct = Math.min(100, Math.max(0, Math.round(((current + 1) / total) * 100)));
         onProgressChange?.(readingBook.uuid, pct);
       }
+      readingSpreadRef.current = current;
+      // Пошук закрито, а з того розвороту перегорнули — маркери вже не потрібні
+      if (!searchOpenRef.current && searchKeptOnRef.current != null && current !== searchKeptOnRef.current) {
+        searchKeptOnRef.current = null;
+        setSearchHighlights(null);
+      }
     },
     [readingBook, onProgressChange]
   );
@@ -1167,6 +1255,9 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
           turnPrevRef={turnPrevRef}
           jumpToPageRef={jumpToPageRef}
           themeId={shelfTheme}
+          highlights={searchHighlights}
+          searchJumpRef={searchJumpRef}
+          obstacleRef={searchPanelRef}
         />
 
         <CameraRig
@@ -1204,6 +1295,23 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
             ‹
           </button>
         </div>
+      )}
+
+      {/* Док читання (свій набір інструментів) і пошук у книжці */}
+      {readingBook && parsingProgress === null && (
+        <ReadingDock onSearch={openSearch} hidden={!dockVisible} onHoldChange={setDockHeld} />
+      )}
+      {readingBook && searchOpen && (
+        <BookSearchPanel
+          pages={readingBook.parsedPages ?? []}
+          query={searchQuery}
+          onQueryChange={setSearchQuery}
+          onJump={handleSearchJump}
+          onHighlights={setSearchHighlights}
+          onClose={closeSearch}
+          focusToken={searchFocus}
+          panelRef={searchPanelRef}
+        />
       )}
 
       {/* Картка вибраної книги на полиці */}

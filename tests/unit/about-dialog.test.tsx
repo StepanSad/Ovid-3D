@@ -95,8 +95,23 @@ describe('AboutDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Закрити' }));
     expect(onClose).toHaveBeenCalledTimes(2);
 
+    fireEvent.mouseDown(dialog.parentElement as HTMLElement);
     fireEvent.click(dialog.parentElement as HTMLElement);
     expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it('stays open when a text selection starts inside the sheet and is released on the backdrop', async () => {
+    const { onClose } = await renderDialog();
+    const overlay = screen.getByRole('dialog').parentElement as HTMLElement;
+
+    // Натиснули на тексті картки, відпустили за нею: браузер шле click спільному предкові — тлу
+    fireEvent.mouseDown(screen.getByTestId('about-version'));
+    fireEvent.click(overlay);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.mouseDown(overlay);
+    fireEvent.click(overlay);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('keeps Tab inside the sheet while it is open', async () => {

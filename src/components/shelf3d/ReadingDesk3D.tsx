@@ -10,6 +10,7 @@ import { coverRect, deskTopY } from './readingCover';
 import { CONTACT_SHADOW_OPACITY, getContactShadowTexture } from './contactShadow';
 import { PageCurlShader } from './PageCurlShader';
 import { CURL_R0, SETTLE_TO, animatedCorner, curlRadiusAt, lerp, restReach, settleAt } from './pageFlipSettle';
+import type { PageHighlight } from './bookSearch';
 import {
   useBookPages,
   getRenderedPageCanvas,
@@ -31,6 +32,12 @@ export interface ReadingDesk3DProps {
   toggleTocRef?: React.MutableRefObject<(() => void) | null>;
   /** Тема полиці: стіл читання має відповідати їй (за замовчуванням — збережена) */
   themeId?: string;
+  /** Знайдене пошуком: індекс сторінки → маркери на ній */
+  highlights?: Map<number, PageHighlight[]> | null;
+  /** Перехід до збігу пошуку: місце читання запам'ятовується, і стрічка «ЗМІСТ» стає «↩ НАЗАД» */
+  searchJumpRef?: React.MutableRefObject<((pageIndex: number) => void) | null>;
+  /** Панель ліворуч поверх сцени (пошук): книжка плавно відсувається праворуч, щоб панель її не закривала */
+  obstacleRef?: React.RefObject<HTMLElement | null>;
 }
 
 // Ширина сторінки виводиться зі співвідношення полотна (PAGE_FRAME), щоб текст ніколи не розтягувався.
@@ -115,6 +122,9 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
   jumpToPageRef,
   toggleTocRef,
   themeId,
+  highlights,
+  searchJumpRef,
+  obstacleRef,
 }) => {
   const { t } = useI18n();
   const desk = getShelfTheme(themeId ?? loadShelfThemePref()).desk;
@@ -162,16 +172,33 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
 
   const zoomFactorRef = useRef(0.0);
 
-  const ribbonLabel = isViewingToc
+  // Сторінка, з якої пішли до збігу пошуку: поки вона є, стрічка веде назад до неї
+  const [returnTo, setReturnTo] = useState<number | null>(null);
+  const returnToRef = useRef(returnTo);
+  returnToRef.current = returnTo;
+  useEffect(() => {
+    setReturnTo(null);
+  }, [bookRecord?.id, active]);
+
+  /** Поточний зсув картинки праворуч (CSS px), поки відкрита панель пошуку */
+  const viewShiftRef = useRef(0);
+  const shiftProbe = useMemo(() => new THREE.Vector3(), []);
+
+  const highlightsRef = useRef(highlights ?? null);
+  highlightsRef.current = highlights ?? null;
+  const marksOn = (pageIndex: number) => highlightsRef.current?.get(pageIndex);
+
+  const ribbonBack = isViewingToc || returnTo != null;
+  const ribbonLabel = ribbonBack
     ? (t.reader?.backBookmark || '↩ НАЗАД')
     : (t.reader?.tocBookmark || 'ЗМІСТ');
 
   const ribbonTexture = useMemo(() => {
-    const canvas = makeRibbonCanvas(ribbonLabel, isViewingToc);
+    const canvas = makeRibbonCanvas(ribbonLabel, ribbonBack);
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
-  }, [ribbonLabel, isViewingToc]);
+  }, [ribbonLabel, ribbonBack]);
 
   useEffect(() => () => ribbonTexture.dispose(), [ribbonTexture]);
 
@@ -282,15 +309,16 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
           if (currentPageRef.current === spreadLeft && !isViewingTocRef.current && !animRef.current.flipping) {
             const currentTotal = totalPagesRef.current;
             const curPages = pagesRef.current;
-            assignTexture(leftTexture, getRenderedPageCanvas(curPages[spreadLeft], spreadLeft + 1, bookRecord?.title || '', true, currentTotal));
-            assignTexture(rightTexture, getRenderedPageCanvas(curPages[spreadLeft + 1], spreadLeft + 2, bookRecord?.title || '', false, currentTotal));
+            const title = bookRecord?.title || '';
+            assignTexture(leftTexture, getRenderedPageCanvas(curPages[spreadLeft], spreadLeft + 1, title, true, currentTotal, undefined, marksOn(spreadLeft)));
+            assignTexture(rightTexture, getRenderedPageCanvas(curPages[spreadLeft + 1], spreadLeft + 2, title, false, currentTotal, undefined, marksOn(spreadLeft + 1)));
           }
         };
 
-        const lCanvas = getRenderedPageCanvas(currentPages[spreadLeft], spreadLeft + 1, bookRecord?.title || '', true, total, onImgReady);
+        const lCanvas = getRenderedPageCanvas(currentPages[spreadLeft], spreadLeft + 1, bookRecord?.title || '', true, total, onImgReady, marksOn(spreadLeft));
         assignTexture(leftTexture, lCanvas);
 
-        const rCanvas = getRenderedPageCanvas(currentPages[spreadLeft + 1], spreadLeft + 2, bookRecord?.title || '', false, total, onImgReady);
+        const rCanvas = getRenderedPageCanvas(currentPages[spreadLeft + 1], spreadLeft + 2, bookRecord?.title || '', false, total, onImgReady, marksOn(spreadLeft + 1));
         assignTexture(rightTexture, rCanvas);
       }
     },
@@ -305,7 +333,7 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
         updateStaticSpread(currentPage, false, null);
       }
     }
-  }, [currentPage, tocSpread, isViewingToc, updateStaticSpread, pages, totalEstimatedPages, toc, hoveredTocRow]);
+  }, [currentPage, tocSpread, isViewingToc, updateStaticSpread, pages, totalEstimatedPages, toc, hoveredTocRow, highlights]);
 
   useEffect(() => {
     return () => {
@@ -315,6 +343,14 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
 
   const handleToggleTocBookmark = useCallback(() => {
     if (animRef.current.flipping) return;
+
+    // Після переходу до збігу пошуку стрічка повертає туди, де читали
+    if (!isViewingToc && returnTo != null) {
+      setReturnTo(null);
+      setCurrentPage(returnTo);
+      debouncedSaveProgress(returnTo, totalEstimatedPages);
+      return;
+    }
 
     if (!isViewingToc) {
       savedReadingPageRef.current = currentPage;
@@ -330,7 +366,7 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
       setCurrentPage(target);
       savedReadingPageRef.current = null;
     }
-  }, [isViewingToc, currentPage]);
+  }, [isViewingToc, currentPage, returnTo, debouncedSaveProgress, totalEstimatedPages, setCurrentPage]);
 
   if (toggleTocRef) {
     toggleTocRef.current = handleToggleTocBookmark;
@@ -466,24 +502,26 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
       if (direction === 'next') {
         if (startFrom + 2 >= totalEstimatedPages) return false;
 
-        const frontCanvas = getRenderedPageCanvas(currentPages[startFrom + 1], startFrom + 2, bookRecord?.title || '', false, total);
+        const title = bookRecord?.title || '';
+        const frontCanvas = getRenderedPageCanvas(currentPages[startFrom + 1], startFrom + 2, title, false, total, undefined, marksOn(startFrom + 1));
         assignTexture(leafFrontTexture, frontCanvas);
 
-        const backCanvas = getRenderedPageCanvas(currentPages[startFrom + 2], startFrom + 3, bookRecord?.title || '', true, total);
+        const backCanvas = getRenderedPageCanvas(currentPages[startFrom + 2], startFrom + 3, title, true, total, undefined, marksOn(startFrom + 2));
         assignTexture(leafBackTexture, backCanvas);
 
-        const nextRightCanvas = getRenderedPageCanvas(currentPages[startFrom + 3], startFrom + 4, bookRecord?.title || '', false, total);
+        const nextRightCanvas = getRenderedPageCanvas(currentPages[startFrom + 3], startFrom + 4, title, false, total, undefined, marksOn(startFrom + 3));
         assignTexture(rightTexture, nextRightCanvas);
       } else {
         if (startFrom <= 0) return false;
 
-        const frontCanvas = getRenderedPageCanvas(currentPages[startFrom], startFrom + 1, bookRecord?.title || '', true, total);
+        const title = bookRecord?.title || '';
+        const frontCanvas = getRenderedPageCanvas(currentPages[startFrom], startFrom + 1, title, true, total, undefined, marksOn(startFrom));
         assignTexture(leafFrontTexture, frontCanvas);
 
-        const backCanvas = getRenderedPageCanvas(currentPages[startFrom - 1], startFrom, bookRecord?.title || '', false, total);
+        const backCanvas = getRenderedPageCanvas(currentPages[startFrom - 1], startFrom, title, false, total, undefined, marksOn(startFrom - 1));
         assignTexture(leafBackTexture, backCanvas);
 
-        const prevLeftCanvas = getRenderedPageCanvas(currentPages[startFrom - 2], startFrom - 1, bookRecord?.title || '', true, total);
+        const prevLeftCanvas = getRenderedPageCanvas(currentPages[startFrom - 2], startFrom - 1, title, true, total, undefined, marksOn(startFrom - 2));
         assignTexture(leftTexture, prevLeftCanvas);
       }
 
@@ -575,6 +613,26 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
       debouncedSaveProgress(safeTarget, totalEstimatedPages);
     };
   }
+  if (searchJumpRef) {
+    searchJumpRef.current = (pageIndex: number) => {
+      const targetPage = Math.max(0, Math.min(pageIndex, totalEstimatedPages - 1));
+      const spread = targetPage % 2 === 0 ? targetPage : targetPage - 1;
+      // Місце читання: під відкритим змістом — сторінка, з якої його відкрили
+      const readingPage = isViewingTocRef.current ? savedReadingPageRef.current ?? currentPageRef.current : currentPageRef.current;
+      if (isViewingTocRef.current) {
+        document.body.style.cursor = '';
+        setHoveredTocRow(null);
+        setIsViewingToc(false);
+        setTocSpread(0);
+        savedReadingPageRef.current = null;
+      }
+      if (returnToRef.current == null && spread !== readingPage) setReturnTo(readingPage);
+      setCurrentPage(spread);
+      updateStaticSpread(spread, false, null);
+      // Місце читання не переносимо: зазирнули й закрили книжку — вона відкриється там, де читали.
+      // Перегорнули далі від збігу — це вже читання, і перегортання саме збереже нове місце.
+    };
+  }
 
   /** Індекс лівої сторінки розвороту (чи лівої сторінки змісту), на якому закінчиться перегортання */
   const finalSpreadOf = (a: { direction: 'next' | 'prev'; fromPage: number }) => {
@@ -616,7 +674,7 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
     };
   }, [leftGeom, rightGeom]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     if (!deskRef.current || !bookGroupRef.current) return;
 
     const safeDelta = Math.min(delta, 0.033);
@@ -640,6 +698,40 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
 
       camera.position.set(0.0, camY, camZ);
       camera.lookAt(0.0, BOOK_REST_Y, 1.9);
+
+      // Зсув «об'єктива» (view offset): картинка зсувається праворуч без зміни перспективи, і клацання по сторінках
+      // лишаються точними. Лише на стільки, щоб панель не закривала книжку, і не далі, ніж дозволяє правий край екрана.
+      const cam = camera as THREE.PerspectiveCamera;
+      const { width: W, height: H } = state.size;
+      let want = 0;
+      const panel = obstacleRef?.current;
+      if (panel) {
+        const inset = panel.getBoundingClientRect().right - gl.domElement.getBoundingClientRect().left + 16;
+        cam.clearViewOffset();
+        cam.updateMatrixWorld();
+        bookGroupRef.current.updateWorldMatrix(true, false);
+        let bookLeft = Infinity;
+        let bookRight = -Infinity;
+        for (const sx of [-1, 1]) {
+          for (const sy of [-1, 1]) {
+            shiftProbe
+              .set(sx * (pageWidth + 0.08), sy * (pageHeight / 2 + 0.08), 0)
+              .applyMatrix4(bookGroupRef.current.matrixWorld)
+              .project(cam);
+            const px = ((shiftProbe.x + 1) / 2) * W;
+            bookLeft = Math.min(bookLeft, px);
+            bookRight = Math.max(bookRight, px);
+          }
+        }
+        want = Math.max(0, Math.min(inset - bookLeft, W - 16 - bookRight));
+      }
+      viewShiftRef.current += (want - viewShiftRef.current) * (1 - Math.exp(-safeDelta * 7));
+      if (want === 0 && viewShiftRef.current < 0.5) viewShiftRef.current = 0;
+      if (viewShiftRef.current > 0) cam.setViewOffset(W, H, -viewShiftRef.current, 0, W, H);
+      else if (cam.view?.enabled) cam.clearViewOffset();
+    } else if (viewShiftRef.current !== 0 || (camera as THREE.PerspectiveCamera).view?.enabled) {
+      viewShiftRef.current = 0;
+      (camera as THREE.PerspectiveCamera).clearViewOffset();
     }
 
     // Палітурка: точна проєкція з камери, щоб поле було однаковим з усіх боків (паралакс через нахил і різну глибину)
@@ -750,7 +842,8 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
       if (!active) return;
       if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Space') startFlipNext(-leafHeight * 0.5);
       if (e.key === 'ArrowLeft') startFlipPrev(-leafHeight * 0.5);
-      if (e.key === 't' || e.key === 'T') handleToggleTocBookmark();
+      // За фізичною клавішею: в українській розкладці T друкує «е», і перевірка літери не спрацьовувала
+      if (e.code === 'KeyT' || e.key === 't' || e.key === 'T') handleToggleTocBookmark();
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);

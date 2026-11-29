@@ -47,6 +47,8 @@
 - **Кімната довкола.** Стіна з 15 варіантами шпалер (дамаск, лілеї, смуги, ар-деко, цегла…), плінтус і дерев'яна підлога.
 - **Ваші книжки.** Перетягуйте книжки між полицями й секціями, обирайте колір палітурки й зрізу сторінок, ставте власні обкладинки, міняйте тему шафи.
 - **Читання за столом.** Розворот на дві сторінки, гортання в 3D, закладка зі змістом. Програма пам'ятає, де ви зупинилися.
+- **Пошук у книжці (Ctrl+F).** Збіги з уривками й номерами сторінок, а на папері — маркер. Стрічка «↩ НАЗАД» повертає туди, де ви читали.
+- **Клавіші й жести (F1).** Довідка, де кожну дію показано маленькою анімацією. Панель інструментів під книжкою ховається сама: ↑ — показати, ↓ — сховати.
 - **Друкарська верстка.** Переноси слів, курсив і напівжирний, примітки внизу сторінки, титули й ілюстрації на всю сторінку.
 - **Майже будь-які книжки:** EPUB, PDF, FB2, MOBI/AZW3, TXT, HTML, DOCX і CBZ.
 - **Без інтернету.** Шрифти вбудовані, книжки зберігаються лише на вашому комп'ютері.
@@ -101,6 +103,8 @@ Ovid Reader створено на основі [OVID](https://github.com/Gabriel
 - **A room around it.** A wall with 15 wallpapers to choose from (damask, fleur-de-lis, stripes, art deco, brick…), a skirting board and a wooden floor.
 - **Your books.** Drag books between shelves and sections, pick the binding and page-edge colours, set your own covers, switch the bookcase theme.
 - **Reading at the desk.** Two-page spread, 3D page turning, a contents bookmark. The app remembers where you stopped.
+- **Search in the book (Ctrl+F).** Matches with snippets and page numbers, and a highlighter mark right on the paper. The «↩ BACK» ribbon takes you back to where you were reading.
+- **Keys and gestures (F1).** A guide that shows every action as a small animation. The tools panel under the book hides by itself: ↑ shows it, ↓ hides it.
 - **Print-like typesetting.** Hyphenation, italics and bold, footnotes at the bottom of the page, full-page title pages and illustrations.
 - **Almost any book:** EPUB, PDF, FB2, MOBI/AZW3, TXT, HTML, DOCX and CBZ.
 - **Offline.** Fonts are built in, books stay on your computer only.
