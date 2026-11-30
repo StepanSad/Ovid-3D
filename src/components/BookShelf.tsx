@@ -11,11 +11,25 @@ import { isPdfBuffer } from '../utils/fileFormat';
 import { FORMAT_NAMES, SUPPORTED_ACCEPT, convertToEpub, detectFormat } from '../utils/convert/toEpub';
 import { useI18n } from '../i18n';
 import { AboutDialog } from './AboutDialog';
+import { ParcelSlip, type SlipBook, type SlipView } from './ParcelSlip';
+import { exportParcel, parcelFileName } from '../backup/parcel';
+import { BACKUP_EXT, BackupError, importLibrary, planImport, readBackup, type BackupContents, type ImportPlan } from '../backup/libraryBackup';
+import { loadAppInfo } from '../about/aboutInfo';
+import { downloadBlob } from '../utils/downloadBlob';
+import type { ParcelView } from './shelf3d/BookShelf3D';
+import { boxSizeFor, type ParcelStage } from './shelf3d/parcelMotion';
+import type { StampApi, StampCursor } from './shelf3d/ParcelBox3D';
+import { isDestination, isPostage, isService, onePerBoxSheet, stampById, type StampSheetId, type StampTexts } from './shelf3d/parcelStamps';
+import { DEFAULT_PLACEMENT, MAX_STAMPS, clampOnFace, sanitizeStamps, type PlacedStamp } from './shelf3d/stampPlacement';
+import { StampAlbum, StampKeys, StampStage } from './StampMode';
+import { destinationOf, parcelWeightKg, serviceOf, weightPaid } from './shelf3d/parcelPostage';
 import { ShortcutsDialog } from './shortcuts/ShortcutsDialog';
+import { ControlsDialog } from './ControlsDialog';
 import { WhatsNewDialog } from './whatsNew/WhatsNewDialog';
 import { WHATS_NEW_SEEN_KEY, WHATS_NEW_VERSION, whatsNewOnStart } from './whatsNew/whatsNew';
 import { useUpdateState } from '../updates/useUpdateState';
-import { hasUpdateToInstall } from '../updates/updateState';
+import { hasUpdateToInstall, shouldPromptUpdate, UPDATE_PROMPTED_KEY } from '../updates/updateState';
+import { UpdatePrompt } from '../updates/UpdatePrompt';
 import { db, BookRecord } from '../db';
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -33,6 +47,7 @@ import {
 import { DEFAULT_CLOSET, findSpotForNewBook, layoutCloset, type BookMove, type ClosetState } from './shelf3d/closet';
 import { loadOrMigrateCloset, saveClosetChange } from './shelf3d/closetStore';
 import { spineWidth } from './shelf3d/layout';
+import { shelfTabTips } from './shelf3d/bookmarks';
 import {
   WALLPAPERS,
   getWallpaper,
@@ -253,6 +268,34 @@ async function extractDominantCoverColor(imgSrc: string): Promise<string> {
   });
 }
 
+/** Посилка: збираємо (out) чи отримали (in); boxDone — коробка вже поїхала/зникла, лишилась накладна */
+type OutgoingParcel = {
+  kind: 'out';
+  stage: ParcelStage;
+  items: string[];
+  to: string;
+  withNotes: boolean;
+  busy: boolean;
+  file?: string;
+  boxDone?: boolean;
+  /** Розмір коробки (BOX_SIZES): стос не вліз — узяли більшу; її й показуємо знову, якщо полицю перемальовано */
+  boxSize?: number;
+  /** Щойно не закрилась — на накладній «Не влазить — беремо більшу коробку…» */
+  bigger?: boolean;
+  /** Наліплені марки (звична — з першого закривання; далі людина ліпить і знімає сама) */
+  stamps?: PlacedStamp[];
+};
+
+/** Марка «в руці» в режимі марок; origin — звідки її взяли з коробки (правий клік чи Esc повертає її туди) */
+type HeldStamp = { id: string; rot: number; origin?: { stamp: PlacedStamp; index: number } };
+
+const stampSizeOf = (id: string): readonly [number, number] => (stampById(id) ?? stampById(DEFAULT_PLACEMENT.id)!).size;
+type IncomingParcel = { kind: 'in'; stage: ParcelStage; contents: BackupContents; plan: ImportPlan; added?: number; boxDone?: boolean };
+type ParcelState = OutgoingParcel | IncomingParcel | { kind: 'error'; message: string; receiving: boolean };
+
+const isParcelFile = (file: File) => file.name.toLowerCase().endsWith(`.${BACKUP_EXT}`);
+const newOutgoing = (items: string[]): OutgoingParcel => ({ kind: 'out', stage: 'pack', items, to: '', withNotes: false, busy: false });
+
 export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
   const { t, locale, setLocale } = useI18n();
   const [books, setBooks] = useState<Book[]>([]);
@@ -265,15 +308,42 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
   const [closet, setCloset] = useState<ClosetState | null>(null);
   const [wallpaper, setWallpaper] = useState(loadWallpaperPref);
   const [aboutOpen, setAboutOpen] = useState(false);
+  // Посилка з книжками: «Поділитись» у доці — коробка в 3D і накладна; «Отримати посилку» в меню «?» (чи файл .ovd,
+  // перетягнутий у вікно) — коробка приїжджає, розпаковується, книжки вилітають на полицю
+  const [parcel, setParcel] = useState<ParcelState | null>(null);
+  const [arrivals, setArrivals] = useState<ReadonlySet<string>>(() => new Set());
+  // Режим марок (на кроці «Кому»): коробка велика посередині, альбом марок на місці накладної
+  const [stampMode, setStampMode] = useState(false);
+  const [stampSheet, setStampSheet] = useState<StampSheetId>('travel');
+  const [heldStamp, setHeldStamp] = useState<HeldStamp | null>(null);
+  const [removingStamps, setRemovingStamps] = useState(false);
+  /** Обертання закритої коробки (Q/E), у чвертях оберту */
+  const [boxTurn, setBoxTurn] = useState(0);
+  const stampCursor = useRef<StampCursor>({ x: 0, y: 0, inside: false, held: null, removing: false, over: false, hot: false });
+  const stampApi = useRef<StampApi | null>(null);
+  const parcelFileRef = useRef<HTMLInputElement>(null);
+  // накладна: шафа відсувається праворуч від її колонки (CameraRig міряє правий край)
+  const parcelSlipRef = useRef<HTMLDivElement>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
+  // «Налаштування» (меню «?», а під час читання — «⋮»): клавіші читання, огляд книжки
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const openControls = useCallback(() => setControlsOpen(true), []);
+  const closeControls = useCallback(() => setControlsOpen(false), []);
   // «Що нового» — один раз після оновлення (див. whatsNewOnStart)
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const closeWhatsNew = useCallback(() => setWhatsNewOpen(false), []);
   const whatsNewChecked = useRef(false);
-  // Автооновлення: позначка на кнопці «?», коли знайдено нову версію (деталі й кнопки в «Про програму»)
-  const { state: updateState } = useUpdateState();
+  // Автооновлення: зелена лампочка на кнопці «?», коли знайдено нову версію; один раз на версію — вікно з
+  // «Оновити / Пізніше». Оновлює людина сама — у вікні чи в «Про програму».
+  const { state: updateState, check: checkUpdate, download: downloadUpdate, install: installUpdate } = useUpdateState();
   const updateReady = hasUpdateToInstall(updateState);
+  const [updatePromptOpen, setUpdatePromptOpen] = useState(false);
+  const closeUpdatePrompt = useCallback(() => setUpdatePromptOpen(false), []);
+  const openWhatsNewFromAbout = useCallback(() => {
+    setAboutOpen(false);
+    setWhatsNewOpen(true);
+  }, []);
   const [shelfTheme, setShelfTheme] = useState(loadShelfThemePref);
   const dockRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -287,6 +357,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
   const [editCover, setEditCover] = useState<string | undefined>(undefined);
   const [editRatio, setEditRatio] = useState<number>(0.18);
   const [editEdgeColor, setEditEdgeColor] = useState<string | undefined>(undefined);
+  const [editHideTabs, setEditHideTabs] = useState(false);
   const coverInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -306,13 +377,38 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'F1') return;
       e.preventDefault();
-      if (editingBook || aboutOpen || whatsNewOpen) return;
+      if (editingBook || aboutOpen || whatsNewOpen || updatePromptOpen || controlsOpen) return;
       setOpenDockMenu(null);
       setShortcutsOpen((open) => !open);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editingBook, aboutOpen, whatsNewOpen]);
+  }, [editingBook, aboutOpen, whatsNewOpen, updatePromptOpen, controlsOpen]);
+
+  // Вікно оновлення: лише раз на знайдену версію і лише на полиці, коли нічого іншого не відкрито
+  useEffect(() => {
+    if (updatePromptOpen) {
+      // Повторна перевірка нічого не знайшла — вікну більше нічого сказати
+      if (updateState.status === 'idle' || updateState.status === 'not-available' || updateState.status === 'disabled') {
+        setUpdatePromptOpen(false);
+      }
+      return;
+    }
+    const busy = isReadingMode || !!editingBook || aboutOpen || !!parcel || shortcutsOpen || whatsNewOpen || controlsOpen;
+    let prompted: string | null = null;
+    try {
+      prompted = localStorage.getItem(UPDATE_PROMPTED_KEY);
+    } catch {
+      /* сховище недоступне */
+    }
+    if (!shouldPromptUpdate(updateState, prompted, busy)) return;
+    try {
+      localStorage.setItem(UPDATE_PROMPTED_KEY, updateState.version as string);
+    } catch {
+      /* без сховища вікно з'явиться й наступного запуску — не біда */
+    }
+    setUpdatePromptOpen(true);
+  }, [updateState, updatePromptOpen, isReadingMode, editingBook, aboutOpen, parcel, shortcutsOpen, whatsNewOpen, controlsOpen]);
 
   // Перший запуск оновленої програми: коли бібліотека завантажилась, один раз показуємо «Що нового»
   useEffect(() => {
@@ -381,6 +477,8 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
         shelf_position: rec.shelf_position !== undefined ? rec.shelf_position : index,
         spineRatio: rec.spineRatio || (rec.pageCount ? calculateSpineRatio(rec.pageCount) : 0.18),
         edgeColor: rec.edgeColor || undefined,
+        // Кінчики закладок на боковому зрізі (якщо в картці їх не сховали)
+        bookmarkTips: rec.hideBookmarkTabs ? [] : shelfTabTips(rec.bookmarks, rec.pageCount),
         language_pair: 'en-none',
         created_at: rec.lastRead?.toISOString() || new Date().toISOString(),
         updated_at: rec.lastRead?.toISOString() || new Date().toISOString(),
@@ -667,6 +765,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
       setEditCover(book.coverUrl);
       setEditRatio(book.spineRatio || 0.18);
       setEditEdgeColor(book.edgeColor || undefined);
+      setEditHideTabs(!!book.hideBookmarkTabs);
     }
   };
 
@@ -700,6 +799,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
       spineRatio: editRatio,
       coverUrl: editCover,
       edgeColor: editEdgeColor || undefined,
+      hideBookmarkTabs: editHideTabs || undefined,
     });
 
     setEditingBook(null);
@@ -712,9 +812,11 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
     const item = await db.books.where('uuid').equals(bookUuid).first();
     if (item && item.id) {
       const id = item.id;
-      await db.transaction('rw', db.books, db.bookData, async () => {
+      await db.transaction('rw', db.books, db.bookData, db.annotations, async () => {
         await db.books.delete(id);
         await db.bookData.delete(bookUuid);
+        // позначки читача в цій книжці теж ідуть разом із нею
+        await db.annotations.where('bookUuid').equals(bookUuid).delete();
       });
       await fetchLocalBooks();
     }
@@ -742,14 +844,406 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
     [fetchLocalBooks]
   );
 
+  // ── Посилка з книжками ──
+  /** «Поділитись»: відкрита коробка; якщо посилку вже збирають чи отримують — лишаємо як є */
+  const startParcel = useCallback(() => {
+    setOpenDockMenu(null);
+    setParcel((cur) => (cur && cur.kind !== 'error' && !cur.boxDone && cur.stage !== 'gone' ? cur : newOutgoing([])));
+  }, []);
+
+  /** Клік коліщатком по книжці чи «+ У посилку»: покласти в коробку (вона з'явиться) або вийняти */
+  const toggleParcelBook = useCallback((uuid: string) => {
+    setParcel((cur) => {
+      if (!cur || cur.kind === 'error' || cur.boxDone || cur.stage === 'gone') return newOutgoing([uuid]);
+      if (cur.kind !== 'out' || cur.stage !== 'pack') return cur;
+      return { ...cur, items: cur.items.includes(uuid) ? cur.items.filter((u) => u !== uuid) : [...cur.items, uuid] };
+    });
+  }, []);
+
+  const parcelErrorText = useCallback(
+    (e: unknown): string => {
+      const p = t.parcel;
+      if (e instanceof BackupError) {
+        if (e.code === 'not-backup') return p.errNotParcel;
+        if (e.code === 'newer') return p.errNewer;
+        if (e.code === 'too-big') return p.errTooBig;
+        return p.errCorrupt;
+      }
+      return p.errFailed(e instanceof Error ? e.message : String(e));
+    },
+    [t]
+  );
+
+  /** «Надіслати»: файл посилки «Посилка — Оля.ovd» (вікно «Зберегти як»), штемпель — і коробка їде */
+  const sendParcel = async () => {
+    const cur = parcel;
+    if (!cur || cur.kind !== 'out' || cur.busy || cur.items.length === 0) return;
+    // за вагою не оплачено — не їде
+    if (weightPaid(cur.stamps ?? []) < parcelWeight) return;
+    setParcel({ ...cur, busy: true });
+    try {
+      const info = await loadAppInfo();
+      const { blob } = await exportParcel(cur.items, { to: cur.to, withNotes: cur.withNotes, app: info.version, stamps: cur.stamps ?? [DEFAULT_PLACEMENT] });
+      const file = parcelFileName(t.parcel.fileNamePrefix, cur.to);
+      downloadBlob(blob, file);
+      setParcel((p) => (p && p.kind === 'out' ? { ...p, busy: false, stage: 'send', file } : p));
+    } catch (e) {
+      setParcel({ kind: 'error', message: parcelErrorText(e), receiving: false });
+    }
+  };
+
+  /** Отримати: файл .ovd (меню «?» чи перетягнутий у вікно) — закрита коробка приїжджає з накладною */
+  const receiveParcel = async (file: File) => {
+    setOpenDockMenu(null);
+    try {
+      const contents = await readBackup(file);
+      const plan = await planImport(contents);
+      setParcel({ kind: 'in', stage: 'arrive', contents, plan });
+    } catch (e) {
+      setParcel({ kind: 'error', message: parcelErrorText(e), receiving: true });
+    }
+  };
+
+  /** Книжки з посилки — на вільні місця шафи, як нові (місця з чужої шафи посилка не везе) */
+  const placeArrived = async (uuids: string[]) => {
+    if (!closet || uuids.length === 0) return;
+    const placed: any[] = books.map((b) => ({ ...b }));
+    const ratios = new Map<string, number>(placed.map((b) => [b.uuid, b.spineRatio || 0.18]));
+    for (const uuid of uuids) {
+      const rec = await db.books.where('uuid').equals(uuid).first();
+      if (!rec || rec.id == null) continue;
+      const ratio = rec.spineRatio || (rec.pageCount ? calculateSpineRatio(rec.pageCount) : 0.18);
+      ratios.set(uuid, ratio);
+      const spot = findSpotForNewBook(layoutCloset(placed, ratios, closet), spineWidth(ratio));
+      const row = spot?.row ?? 0;
+      const col = spot?.sectionId ?? 0;
+      const position = placed.filter((b) => (b.shelf_row ?? 0) === row && (b.shelf_col ?? 0) === col).reduce((m, b) => Math.max(m, b.shelf_position ?? 0), -1) + 1;
+      await db.books.update(rec.id, { shelf_row: row, shelf_col: col, shelf_position: position });
+      placed.push({ uuid, spineRatio: ratio, shelf_row: row, shelf_col: col, shelf_position: position, status: 'completed' });
+    }
+  };
+
+  /** Коробку відкрито: книжки — на полицю (вилітають із коробки), трохи згодом коробка йде */
+  const unpackParcel = async (cur: IncomingParcel) => {
+    try {
+      const before = new Set((await db.books.toArray()).map((b) => b.uuid));
+      const result = await importLibrary(cur.contents);
+      const after = new Set((await db.books.toArray()).map((b) => b.uuid));
+      const arrived = cur.contents.library.books.map((b) => b.uuid).filter((u) => !before.has(u) && after.has(u));
+      await placeArrived(arrived);
+      setArrivals(new Set(arrived));
+      await fetchLocalBooks();
+      setParcel((p) => (p && p.kind === 'in' ? { ...p, added: result.added } : p));
+      window.setTimeout(() => setParcel((p) => (p && p.kind === 'in' && p.stage === 'unpack' ? { ...p, stage: 'gone' } : p)), 1700);
+      window.setTimeout(() => setArrivals(new Set()), 3000);
+    } catch (e) {
+      setParcel({ kind: 'error', message: parcelErrorText(e), receiving: true });
+    }
+  };
+  const unpackRef = useRef(unpackParcel);
+  unpackRef.current = unpackParcel;
+
+  /** Коробка дограла свій етап */
+  const onParcelStageDone = useCallback((stage: ParcelStage) => {
+    setParcel((cur) => {
+      if (!cur || cur.kind === 'error' || cur.stage !== stage) return cur;
+      if (stage === 'seal' && cur.kind === 'out') return { ...cur, stage: 'address' };
+      if (stage === 'send') return { ...cur, boxDone: true };
+      if (stage === 'unpack' && cur.kind === 'in' && cur.added == null) {
+        // імпорт — поза оновленням стану
+        window.setTimeout(() => void unpackRef.current(cur), 0);
+        return cur;
+      }
+      if (stage === 'gone') return cur.kind === 'in' && cur.added != null ? { ...cur, boxDone: true } : null;
+      return cur;
+    });
+  }, []);
+
+  /** Клапани вперлись у стос — книжки перекладають у більшу коробку */
+  const onParcelBigger = useCallback((size: number) => {
+    setParcel((cur) => (cur && cur.kind === 'out' && cur.stage === 'seal' ? { ...cur, boxSize: size, bigger: true } : cur));
+  }, []);
+
+  // ── Марки на посилці ──
+  const stampTexts = useMemo<StampTexts>(() => {
+    const s = t.parcel.stamps;
+    return {
+      post: t.parcel.box.post,
+      value: t.parcel.box.value,
+      airmail: s.airmail,
+      fragile: s.fragileText,
+      up: s.upText,
+      care: s.careText,
+      kg: s.kgText,
+      kotoposhta: s.kotoposhtaText,
+    };
+  }, [t]);
+  const stampLabels = useMemo(
+    () => ({
+      airmail: stampTexts.airmail,
+      fragile: stampTexts.fragile,
+      up: stampTexts.up,
+      care: stampTexts.care,
+      kg: stampTexts.kg,
+      kotoposhta: stampTexts.kotoposhta,
+    }),
+    [stampTexts]
+  );
+  const outStamps: PlacedStamp[] = parcel?.kind === 'out' ? parcel.stamps ?? [] : [];
+  /** На коробці разом із тією, що в руці (взята з коробки — ще її) */
+  const stampCount = outStamps.length + (heldStamp?.origin ? 1 : 0);
+  // вага посилки з книжок у коробці; оплата — марками «Моря» й «Саду» (1 марка = 1 кг), узята в руку з коробки ще рахується
+  const parcelItems = parcel?.kind === 'out' ? parcel.items : null;
+  const parcelWeight = useMemo(
+    () => (parcelItems && parcelItems.length ? parcelWeightKg(parcelItems.map((u) => books.find((b) => b.uuid === u) ?? {})) : 0),
+    [parcelItems, books]
+  );
+  const weightStamps = weightPaid(outStamps) + (heldStamp?.origin && isPostage(heldStamp.id) ? 1 : 0);
+  // куди посилка: марка з «Подорожей» на коробці (узята в руку з коробки — ще її)
+  const destination = destinationOf(outStamps) ?? (heldStamp?.origin && isDestination(heldStamp.id) ? heldStamp.id : null);
+  // хто доставляє: наліпка з «Доставки» (так само — узята з коробки ще її)
+  const service = serviceOf(outStamps) ?? (heldStamp?.origin && isService(heldStamp.id) ? heldStamp.id : null);
+  const setOutStamps = useCallback((fn: (list: PlacedStamp[]) => PlacedStamp[]) => {
+    setParcel((cur) => (cur && cur.kind === 'out' ? { ...cur, stamps: fn(cur.stamps ?? []) } : cur));
+  }, []);
+  useEffect(() => {
+    stampCursor.current.held = heldStamp ? { id: heldStamp.id, rot: heldStamp.rot } : null;
+  }, [heldStamp]);
+  useEffect(() => {
+    stampCursor.current.removing = removingStamps;
+  }, [removingStamps]);
+
+  /** Відкласти марку з руки: узяту з коробки — назад на її місце */
+  const putBackStamp = useCallback(() => {
+    const origin = heldStamp?.origin;
+    if (origin) {
+      setOutStamps((list) => {
+        const next = list.slice();
+        next.splice(Math.min(origin.index, next.length), 0, origin.stamp);
+        return next.slice(0, MAX_STAMPS);
+      });
+    }
+    setHeldStamp(null);
+  }, [heldStamp, setOutStamps]);
+
+  const enterStampMode = useCallback(() => {
+    setHeldStamp(null);
+    setRemovingStamps(false);
+    // спершу — куди (не вибрано — «Подорожі»), тоді — хто доставляє («Доставка»), тоді — оплата за вагою («Море»)
+    if (!destination) setStampSheet('travel');
+    else if (!service) setStampSheet('service');
+    else if (weightStamps < parcelWeight) setStampSheet('sea');
+    setStampMode(true);
+  }, [destination, service, weightStamps, parcelWeight]);
+  const exitStampMode = useCallback(() => {
+    putBackStamp();
+    setRemovingStamps(false);
+    setStampMode(false);
+    // з режиму марок коробка повертається передом до нас
+    setBoxTurn(0);
+  }, [putBackStamp]);
+  // марки ліплять, поки закрита коробка чекає адреси; пішла далі (надіслали, відкрили) — режим сам закривається
+  const stampable = parcel?.kind === 'out' && parcel.stage === 'address' && !parcel.busy;
+  useEffect(() => {
+    if (stampMode && !stampable) {
+      setHeldStamp(null);
+      setRemovingStamps(false);
+      setStampMode(false);
+    }
+  }, [stampMode, stampable]);
+
+  /** Альбом: узяти марку в руку (ще раз по тій самій — відкласти); коробка вся в марках — ні */
+  const pickStamp = (id: string) => {
+    setRemovingStamps(false);
+    if (heldStamp && !heldStamp.origin && heldStamp.id === id) {
+      setHeldStamp(null);
+      return;
+    }
+    if (heldStamp?.origin) putBackStamp();
+    if (stampCount >= MAX_STAMPS) return;
+    // куди й хто доставляє — по одному: друга марка з «Подорожей» чи «Доставки» не береться, поки на коробці є перша
+    // (узята з коробки щойно повернулась туди)
+    const only = onePerBoxSheet(id);
+    if ((only === 'travel' && destination) || (only === 'service' && service)) return;
+    setHeldStamp({ id, rot: 0 });
+  };
+
+  /** Клік по кадру: наліпити марку з руки — чи взяти (зняти) наліплену; правий — відкласти чи зняти */
+  const onStagePress = (x: number, y: number, button: number) => {
+    const api = stampApi.current;
+    if (!api) return;
+    if (button === 2) {
+      if (heldStamp) {
+        putBackStamp();
+        return;
+      }
+      const i = api.stampAt(x, y);
+      if (i >= 0) setOutStamps((list) => list.filter((_, k) => k !== i));
+      return;
+    }
+    if (heldStamp) {
+      const hit = api.hit(x, y);
+      if (!hit) return;
+      const [w, h] = stampSizeOf(heldStamp.id);
+      const at = clampOnFace(api.size(), hit.face, hit.u, hit.v, w, h, heldStamp.rot);
+      const placed: PlacedStamp = { id: heldStamp.id, face: hit.face, u: at.u, v: at.v, rot: heldStamp.rot };
+      setOutStamps((list) => [...list, placed].slice(0, MAX_STAMPS));
+      // марка «Моря» чи «Саду» лишається в руці, поки вагу не оплачено: одна марка — 1 кг, тож клацай далі
+      const moreWeight = isPostage(placed.id) && !heldStamp.origin && weightStamps + 1 < parcelWeight && stampCount + 1 < MAX_STAMPS;
+      setHeldStamp(moreWeight ? { id: placed.id, rot: placed.rot } : null);
+      return;
+    }
+    const i = api.stampAt(x, y);
+    const s = outStamps[i];
+    if (i < 0 || !s) return;
+    setOutStamps((list) => list.filter((_, k) => k !== i));
+    if (!removingStamps) setHeldStamp({ id: s.id, rot: s.rot, origin: { stamp: s, index: i } });
+  };
+
+  const turnStamp = (by: number) => setHeldStamp((h) => (h ? { ...h, rot: Math.atan2(Math.sin(h.rot + by), Math.cos(h.rot + by)) } : h));
+
+  // Накладна з підсумком (посилку зібрано / книжки на полиці) сама зникає за кілька секунд
+  const parcelDone = !!parcel && parcel.kind !== 'error' && !!parcel.boxDone;
+  useEffect(() => {
+    if (!parcelDone) return;
+    const id = window.setTimeout(() => setParcel(null), 7000);
+    return () => window.clearTimeout(id);
+  }, [parcelDone]);
+
+  const parcelTexts = useMemo(() => {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return { ...t.parcel.box, date: `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${String(now.getFullYear()).slice(2)}` };
+  }, [t]);
+
+  /** Що бачить полиця: коробку (поки вона в кадрі) */
+  const parcelView: ParcelView | null = useMemo(() => {
+    if (!parcel || parcel.kind === 'error' || parcel.boxDone) return null;
+    if (parcel.kind === 'out') {
+      return {
+        stage: parcel.stage,
+        items: parcel.items,
+        addressee: parcel.to,
+        texts: parcelTexts,
+        packing: parcel.stage === 'pack',
+        boxSize: parcel.boxSize ?? 0,
+        stamps: parcel.stamps ?? [DEFAULT_PLACEMENT],
+        labels: stampLabels,
+        stampMode,
+        turn: boxTurn,
+      };
+    }
+    // отримана посилка приїжджає в коробці під свої книжки: за їхньою товщиною (як на полиці)
+    const thick = parcel.contents.library.books.reduce(
+      (sum, b) => sum + spineWidth(b.spineRatio || (b.pageCount ? calculateSpineRatio(b.pageCount) : 0.18)),
+      0
+    );
+    return {
+      stage: parcel.stage,
+      items: [],
+      addressee: parcel.contents.library.parcel?.to ?? '',
+      texts: parcelTexts,
+      packing: false,
+      boxSize: boxSizeFor(thick),
+      // марки, які наліпив відправник; посилка зі старішої версії — із звичною
+      stamps: parcel.contents.library.parcel?.stamps ? sanitizeStamps(parcel.contents.library.parcel.stamps, (id) => !!stampById(id)) : [DEFAULT_PLACEMENT],
+      labels: stampLabels,
+      turn: boxTurn,
+    };
+  }, [parcel, parcelTexts, stampLabels, stampMode, boxTurn]);
+
+  // Q/E — обернути закриту коробку й поза режимом марок (адреса, отримана посилка); у режимі марок їх ловить шар
+  // марок. Поки друкують ім'я — це літери, не обертання.
+  const closedBoxShown = !!parcel && ((parcel.kind === 'out' && parcel.stage === 'address' && !parcel.busy) || (parcel.kind === 'in' && parcel.stage === 'arrive'));
+  useEffect(() => {
+    if (!closedBoxShown || stampMode || isReadingMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (e.code === 'KeyQ') setBoxTurn((n) => n - 1);
+      else if (e.code === 'KeyE') setBoxTurn((n) => n + 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [closedBoxShown, stampMode, isReadingMode]);
+  // коробки нема — наступна почне передом до нас
+  const boxShown = !!parcelView;
+  useEffect(() => {
+    if (!boxShown) setBoxTurn(0);
+  }, [boxShown]);
+
+  /** Що на накладній */
+  const slipView: SlipView | null = useMemo(() => {
+    if (!parcel) return null;
+    if (parcel.kind === 'error') return { mode: 'error', message: parcel.message, receiving: parcel.receiving };
+    const titleOf = (uuid: string): SlipBook => {
+      const b = books.find((x) => x.uuid === uuid);
+      return { uuid, title: b?.title || '…', author: b?.author || undefined };
+    };
+    if (parcel.kind === 'out') {
+      if (parcel.stage === 'pack') return { mode: 'pack', books: parcel.items.map(titleOf) };
+      if (parcel.stage === 'seal') return { mode: 'seal', bigger: !!parcel.bigger };
+      if (parcel.stage === 'address')
+        return {
+          mode: 'address',
+          to: parcel.to,
+          withNotes: parcel.withNotes,
+          busy: parcel.busy,
+          weight: parcelWeight,
+          paid: weightPaid(parcel.stamps ?? []),
+          destination: destinationOf(parcel.stamps ?? []),
+          service: serviceOf(parcel.stamps ?? []),
+        };
+      if (parcel.stage === 'send' && parcel.file) return { mode: 'sent', file: parcel.file };
+      return null;
+    }
+    if (parcel.stage === 'arrive') {
+      const have = new Set(books.map((b) => b.uuid));
+      return {
+        mode: 'receive',
+        destination: destinationOf(sanitizeStamps(parcel.contents.library.parcel?.stamps, (id) => !!stampById(id))),
+        service: serviceOf(sanitizeStamps(parcel.contents.library.parcel?.stamps, (id) => !!stampById(id))),
+        to: parcel.contents.library.parcel?.to ?? '',
+        withNotes: !!parcel.contents.library.parcel?.withNotes || !parcel.contents.library.parcel,
+        books: parcel.contents.library.books.map((b) => ({ uuid: b.uuid, title: b.title, author: b.author, have: have.has(b.uuid) })),
+      };
+    }
+    if (parcel.added != null) return { mode: 'unpacked', added: parcel.added };
+    return parcel.stage === 'unpack' ? { mode: 'unpacking' } : null;
+  }, [parcel, books, parcelWeight]);
+
   return (
-    <div className="bookshelf-container">
+    <div
+      className="bookshelf-container"
+      onDragOver={(e) => {
+        if (Array.from(e.dataTransfer.items).some((i) => i.kind === 'file')) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        const file = Array.from(e.dataTransfer.files).find(isParcelFile);
+        if (!file) return;
+        e.preventDefault();
+        void receiveParcel(file);
+      }}
+    >
       <input
         ref={fileInputRef}
         type="file"
         accept={SUPPORTED_ACCEPT}
         onChange={handleFileSelect}
         style={{ display: 'none' }}
+      />
+      <input
+        ref={parcelFileRef}
+        type="file"
+        accept={`.${BACKUP_EXT}`}
+        style={{ display: 'none' }}
+        data-testid="parcel-file"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void receiveParcel(file);
+        }}
       />
 
       <div className="bookshelf-wall closet-mode">
@@ -773,7 +1267,16 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
               progressMap={bookProgressMap}
               translationProgress={new Map()}
               currentUserId={1}
-              isModalOpen={!!editingBook || aboutOpen || shortcutsOpen || whatsNewOpen}
+              isModalOpen={!!editingBook || aboutOpen || shortcutsOpen || whatsNewOpen || updatePromptOpen || controlsOpen}
+              parcel={parcelView}
+              onParcel={toggleParcelBook}
+              onParcelStageDone={onParcelStageDone}
+              onParcelBigger={onParcelBigger}
+              parcelStampCursor={stampCursor}
+              parcelStampApi={stampApi}
+              arrivals={arrivals}
+              parcelInsetRef={parcelSlipRef}
+              dockRef={dockRef}
               onRead={onSelectBook || (() => {})}
               onDelete={handleDeleteBook}
               onEdit={handleOpenEdit}
@@ -781,15 +1284,19 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
               onUploadToSlot={handleUploadToSlot}
               onReadingStateChange={handleReadingStateChange}
               onProgressChange={handleProgressChange}
+              onOpenControls={openControls}
             />
             )}
           </Suspense>
 
           {/* Плаваючий док — видимий на полиці, ховається суто під час читання або модалки */}
-          {!isReadingMode && !editingBook && !aboutOpen && !shortcutsOpen && !whatsNewOpen && (
+          {!isReadingMode && !editingBook && !aboutOpen && !shortcutsOpen && !whatsNewOpen && !updatePromptOpen && !controlsOpen && !(stampMode && stampable) && (
             <div ref={dockRef} className="shelf-actions shelf-actions--floating">
               <button
                 type="button"
+                // підпис ховається у дуже вузькому вікні (лишається «+») — назва кнопки та сама
+                aria-label={t?.shelf?.addBook || 'Додати книгу'}
+                title={t?.shelf?.addBook || 'Додати книгу'}
                 onClick={() => {
                   pendingTargetSlot.current = null;
                   fileInputRef.current?.click();
@@ -806,10 +1313,28 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
+                  whiteSpace: 'nowrap',
                 }}
               >
-                <span>+</span>
-                <span>{t?.shelf?.addBook || 'Додати книгу'}</span>
+                <span aria-hidden="true">+</span>
+                <span className="shelf-dock-label">{t?.shelf?.addBook || 'Додати книгу'}</span>
+              </button>
+
+              {/* Поділитись книжками: коробка-посилка */}
+              <button
+                type="button"
+                className={parcel?.kind === 'out' && !parcel.boxDone ? 'shelf-share-btn active' : 'shelf-share-btn'}
+                title={t.parcel.dockTitle}
+                aria-label={t.parcel.dockButton}
+                aria-pressed={parcel?.kind === 'out' && !parcel.boxDone}
+                onClick={startParcel}
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3.5 8.2 12 4l8.5 4.2v8.6L12 21l-8.5-4.2z" />
+                  <path d="M3.5 8.2 12 12.4l8.5-4.2M12 12.4V21" />
+                  <path d="m7.7 6.1 8.6 4.3" />
+                </svg>
+                <span className="shelf-dock-label">{t.parcel.dockButton}</span>
               </button>
 
               {/* Теми полиці */}
@@ -959,6 +1484,32 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
                       type="button"
                       className="shelf-help-item shelf-help-item-btn"
                       onClick={() => {
+                        setControlsOpen(true);
+                        setOpenDockMenu(null);
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" style={{ flexShrink: 0 }}>
+                        <path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z" />
+                      </svg>
+                      <span>{t?.controls?.menuItem || 'Налаштування'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="shelf-help-item shelf-help-item-btn"
+                      onClick={() => {
+                        setOpenDockMenu(null);
+                        parcelFileRef.current?.click();
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" style={{ flexShrink: 0 }}>
+                        <path d="M20.54 5.23 19.15 3.55A1.45 1.45 0 0 0 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5 6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z" />
+                      </svg>
+                      <span>{t.parcel.receiveMenuItem}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="shelf-help-item shelf-help-item-btn"
+                      onClick={() => {
                         setAboutOpen(true);
                         setOpenDockMenu(null);
                       }}
@@ -974,7 +1525,9 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
               </div>
 
               <span className="closet-dock-hint">
-                {t?.shelf?.dockHint || 'Затисніть для перетягування книги • Скрол для наближення'}
+                {parcel?.kind === 'out' && parcel.stage === 'pack'
+                  ? t.parcel.dockHint
+                  : t?.shelf?.dockHint || 'Затисніть для перетягування книги • Скрол для наближення'}
               </span>
             </div>
           )}
@@ -984,227 +1537,134 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
       {/* Модальне вікно редагування в стилі бланка Ovid */}
       {editingBook && (
         <div className="upload-modal-overlay" {...editBackdrop}>
-          <div className="uf-doc" onClick={(e) => e.stopPropagation()}>
+          <div className="uf-doc uf-edit" onClick={(e) => e.stopPropagation()}>
             <div className="uf-form-no">
               {t?.editModal?.formNo || 'КАРТКА КНИГИ'} <small>· {t?.editModal?.formKind || 'РЕДАГУВАННЯ'}</small>
             </div>
 
             {/* Назва книги */}
-            <div style={{ marginBottom: '14px' }}>
+            <div className="uf-field">
               <div className="uf-print">{t?.editModal?.titleField || 'НАЗВА'}</div>
-              <input
-                type="text"
-                value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                style={{
-                  width: '100%',
-                  background: 'transparent',
-                  border: 'none',
-                  borderBottom: '1.5px solid rgba(43, 36, 26, 0.65)',
-                  fontFamily: 'inherit',
-                  fontSize: '16px',
-                  fontStyle: 'italic',
-                  fontWeight: 600,
-                  color: '#2b241a',
-                  padding: '4px 0',
-                  outline: 'none',
-                  caretColor: '#b4533c',
-                  boxSizing: 'border-box',
-                }}
-              />
+              <input type="text" className="uf-input uf-input--title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
             </div>
 
             {/* Автор книги */}
-            <div style={{ marginBottom: '14px' }}>
+            <div className="uf-field">
               <div className="uf-print">{t?.editModal?.authorField || 'АВТОР'}</div>
-              <input
-                type="text"
-                value={editAuthor}
-                onChange={(e) => setEditAuthor(e.target.value)}
-                style={{
-                  width: '100%',
-                  background: 'transparent',
-                  border: 'none',
-                  borderBottom: '1.5px solid rgba(43, 36, 26, 0.65)',
-                  fontFamily: 'inherit',
-                  fontSize: '15px',
-                  fontStyle: 'italic',
-                  color: '#2b241a',
-                  padding: '4px 0',
-                  outline: 'none',
-                  caretColor: '#b4533c',
-                  boxSizing: 'border-box',
-                }}
-              />
+              <input type="text" className="uf-input" value={editAuthor} onChange={(e) => setEditAuthor(e.target.value)} />
             </div>
 
             {/* Повзунок товщини */}
-            <div style={{ marginBottom: '14px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+            <div className="uf-field">
+              <div className="uf-field-head">
                 <span className="uf-print">{t?.editModal?.thicknessField || 'ТОВЩИНА'}</span>
-                <span style={{ fontSize: '12px', color: '#625a41', fontStyle: 'italic' }}>
+                <span className="uf-field-note">
                   {editRatio > 0.25 ? (t?.editModal?.thicknessThick || 'Товстий том') : editRatio > 0.15 ? (t?.editModal?.thicknessNormal || 'Стандартна') : (t?.editModal?.thicknessThin || 'Тонка')}
                 </span>
               </div>
               <input
                 type="range"
+                className="uf-range"
                 min="0.09"
                 max="0.32"
                 step="0.01"
                 value={editRatio}
                 onChange={(e) => setEditRatio(parseFloat(e.target.value))}
-                style={{ width: '100%', accentColor: '#2b241a', cursor: 'pointer' }}
               />
             </div>
 
             {/* Колір корінця */}
-            <div style={{ marginBottom: '14px' }}>
+            <div className="uf-field">
               <div className="uf-print">{t?.editModal?.colorField || 'КОЛІР ПАЛІТУРКИ'}</div>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <div className="uf-swatches">
                 {PRESET_SPINE_COLORS.map((col) => (
                   <div
                     key={col.hex}
                     onClick={() => setEditColor(col.hex)}
-                    style={{
-                      width: '24px',
-                      height: '24px',
-                      borderRadius: '50%',
-                      background: col.hex,
-                      cursor: 'pointer',
-                      border: editColor === col.hex ? '2.5px solid #d4af37' : '1px solid rgba(0,0,0,0.3)',
-                      boxShadow: editColor === col.hex ? '0 0 6px rgba(212,175,55,0.8)' : '0 1px 3px rgba(0,0,0,0.2)',
-                      transition: 'transform 0.15s ease',
-                    }}
+                    className={editColor === col.hex ? 'uf-swatch uf-swatch--round active' : 'uf-swatch uf-swatch--round'}
+                    style={{ background: col.hex }}
                     title={col.name}
                   />
                 ))}
                 <input
                   type="color"
+                  className="uf-swatch-custom"
                   value={editColor}
                   onChange={(e) => setEditColor(e.target.value)}
-                  style={{
-                    width: '26px',
-                    height: '26px',
-                    border: 'none',
-                    background: 'transparent',
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
                   title={t?.editModal?.customColor || 'Свій колір'}
                 />
               </div>
             </div>
 
             {/* Кольоровий зріз */}
-            <div style={{ marginBottom: '14px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+            <div className="uf-field">
+              <div className="uf-field-head">
                 <span className="uf-print">{t?.editModal?.sprayedEdgesField || 'КОЛЬОРОВИЙ ЗРІЗ'}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setEditEdgeColor(editColor)}
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: '#2b241a',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      textDecoration: 'underline',
-                      textUnderlineOffset: '2px',
-                      padding: 0,
-                    }}
-                  >
+                <div className="uf-field-links">
+                  <button type="button" className="uf-link" onClick={() => setEditEdgeColor(editColor)}>
                     {t?.editModal?.matchSpine || 'У тон корінця'}
                   </button>
-                  <span style={{ color: 'rgba(43,36,26,0.35)', fontSize: '10px' }}>•</span>
-                  <button
-                    type="button"
-                    onClick={() => setEditEdgeColor(undefined)}
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: '#b4533c',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      textDecoration: 'underline',
-                      textUnderlineOffset: '2px',
-                      padding: 0,
-                    }}
-                  >
+                  <span className="uf-field-dot">•</span>
+                  <button type="button" className="uf-link uf-link--red" onClick={() => setEditEdgeColor(undefined)}>
                     {t?.editModal?.resetEdges || 'Оригінальний папір'}
                   </button>
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <div className="uf-swatches">
                 {PRESET_EDGE_COLORS.map((col) => (
                   <div
                     key={col.hex}
                     onClick={() => setEditEdgeColor(col.hex)}
-                    style={{
-                      width: '24px',
-                      height: '24px',
-                      borderRadius: '5px',
-                      background: col.hex,
-                      cursor: 'pointer',
-                      border: editEdgeColor === col.hex ? '2.5px solid #2b241a' : '1px solid rgba(0,0,0,0.25)',
-                      boxShadow: editEdgeColor === col.hex ? '0 2px 6px rgba(0,0,0,0.35)' : '0 1px 3px rgba(0,0,0,0.2)',
-                    }}
+                    className={editEdgeColor === col.hex ? 'uf-swatch active' : 'uf-swatch'}
+                    style={{ background: col.hex }}
                   />
                 ))}
                 <input
                   type="color"
+                  className="uf-swatch-custom"
                   value={editEdgeColor || editColor}
                   onChange={(e) => setEditEdgeColor(e.target.value)}
-                  style={{
-                    width: '26px',
-                    height: '26px',
-                    border: 'none',
-                    background: 'transparent',
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
                   title={t?.editModal?.customEdgeColor || 'Свій колір зрізу'}
                 />
               </div>
             </div>
 
+            {/* Кінчики закладок на боковому зрізі книжки — лише якщо закладки є */}
+            {(editingBook.bookmarks?.length ?? 0) > 0 && (
+              <div className="uf-toggle-row">
+                <span className="uf-print">{t?.editModal?.bookmarkTabsField || 'ЗАКЛАДКИ НА ЗРІЗІ'}</span>
+                <div className="uf-toggle" role="radiogroup" aria-label={t?.editModal?.bookmarkTabsField || 'ЗАКЛАДКИ НА ЗРІЗІ'}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={!editHideTabs}
+                    className={editHideTabs ? 'uf-toggle-btn' : 'uf-toggle-btn active'}
+                    onClick={() => setEditHideTabs(false)}
+                  >
+                    {t?.editModal?.bookmarkTabsShow || 'Видно'}
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={editHideTabs}
+                    className={editHideTabs ? 'uf-toggle-btn active' : 'uf-toggle-btn'}
+                    onClick={() => setEditHideTabs(true)}
+                  >
+                    {t?.editModal?.bookmarkTabsHide || 'Сховати'}
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Обкладинка */}
-            <div style={{ marginBottom: '20px' }}>
+            <div className="uf-field">
               <div className="uf-print">{t?.editModal?.coverField || 'ОБКЛАДИНКА'}</div>
-              <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                {editCover && (
-                  <img
-                    src={editCover}
-                    alt="Cover preview"
-                    style={{ width: '40px', height: '58px', objectFit: 'cover', borderRadius: '4px', boxShadow: '0 3px 8px rgba(0,0,0,0.3)' }}
-                  />
-                )}
-                <button
-                  type="button"
-                  onClick={() => coverInputRef.current?.click()}
-                  style={{
-                    background: 'rgba(43,36,26,0.06)',
-                    border: '1.5px dashed rgba(43,36,26,0.35)',
-                    padding: '8px 14px',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    fontFamily: 'inherit',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    color: '#2b241a',
-                  }}
-                >
+              <div className="uf-cover-row">
+                {editCover && <img className="uf-cover-preview" src={editCover} alt="Cover preview" />}
+                <button type="button" className="uf-cover-btn" onClick={() => coverInputRef.current?.click()}>
                   {editCover ? (t?.editModal?.changeCover || 'Замінити зображення...') : (t?.editModal?.addCover || '+ Додати зображення')}
                 </button>
-                <input
-                  ref={coverInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCustomCoverUpload}
-                  style={{ display: 'none' }}
-                />
+                <input ref={coverInputRef} type="file" accept="image/*" onChange={handleCustomCoverUpload} style={{ display: 'none' }} />
               </div>
             </div>
 
@@ -1222,8 +1682,78 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
         </div>
       )}
 
-      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} onShowWhatsNew={openWhatsNewFromAbout} />
+      {/* Після відновлення перечитуємо все разом (полиці, шафу, тему, шпалери) — найпростіше перезапуском сторінки */}
+      {stampMode && stampable && !isReadingMode && (
+        <>
+          <StampStage
+            cursor={stampCursor}
+            held={heldStamp?.id ?? null}
+            texts={stampTexts}
+            onPress={onStagePress}
+            onTurn={turnStamp}
+            onTurnBox={(by) => setBoxTurn((n) => n + by)}
+            onEscape={() => (heldStamp ? putBackStamp() : exitStampMode())}
+            onToggleRemoving={() => {
+              if (heldStamp) putBackStamp();
+              setRemovingStamps((on) => !on);
+            }}
+          />
+          <StampAlbum
+            rootRef={parcelSlipRef}
+            sheet={stampSheet}
+            onSheet={setStampSheet}
+            held={heldStamp && !heldStamp.origin ? heldStamp.id : null}
+            onPick={pickStamp}
+            count={stampCount}
+            max={MAX_STAMPS}
+            removing={removingStamps}
+            onRemoving={(on) => {
+              if (heldStamp) putBackStamp();
+              setRemovingStamps(on);
+            }}
+            onDone={exitStampMode}
+            texts={stampTexts}
+            weight={{ need: parcelWeight, paid: weightStamps }}
+            destination={destination}
+            service={service}
+          />
+          <StampKeys />
+        </>
+      )}
+      {slipView && !isReadingMode && !(stampMode && stampable) && (
+        <ParcelSlip
+          view={slipView}
+          rootRef={parcelSlipRef}
+          onStamps={enterStampMode}
+          onTake={toggleParcelBook}
+          onFinish={() =>
+            setParcel((cur) =>
+              cur && cur.kind === 'out' && cur.stage === 'pack' && cur.items.length > 0
+                ? { ...cur, stage: 'seal', bigger: false, stamps: cur.stamps ?? [DEFAULT_PLACEMENT] }
+                : cur
+            )
+          }
+          onCancel={() => setParcel((cur) => (cur && cur.kind !== 'error' ? { ...cur, stage: 'gone' } : null))}
+          onTo={(to) => setParcel((cur) => (cur && cur.kind === 'out' ? { ...cur, to } : cur))}
+          onWithNotes={(withNotes) => setParcel((cur) => (cur && cur.kind === 'out' ? { ...cur, withNotes } : cur))}
+          onSend={sendParcel}
+          onReopen={() => setParcel((cur) => (cur && cur.kind === 'out' && !cur.busy ? { ...cur, stage: 'pack' } : cur))}
+          onUnpack={() => setParcel((cur) => (cur && cur.kind === 'in' && cur.stage === 'arrive' ? { ...cur, stage: 'unpack' } : cur))}
+          onClose={() => setParcel(null)}
+        />
+      )}
+      {updatePromptOpen && (
+        <UpdatePrompt
+          state={updateState}
+          onUpdate={downloadUpdate}
+          onInstall={installUpdate}
+          onCheck={checkUpdate}
+          onLater={closeUpdatePrompt}
+        />
+      )}
       <ShortcutsDialog open={shortcutsOpen} onClose={closeShortcuts} />
+      <ControlsDialog open={controlsOpen} onClose={closeControls} />
       <WhatsNewDialog open={whatsNewOpen} onClose={closeWhatsNew} />
     </div>
   );

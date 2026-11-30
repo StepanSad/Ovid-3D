@@ -4,6 +4,10 @@ import './index.css';
 import App from './App';
 import { I18nProvider } from './i18n';
 import { registerServiceWorker } from './sw-register';
+import { startUiScale } from './uiScale';
+
+// Паперові аркуші ростуть разом із вікном (--ui-scale)
+startUiScale();
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement

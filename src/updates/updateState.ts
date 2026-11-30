@@ -34,3 +34,14 @@ export const UPDATES_UNAVAILABLE: UpdateState = {
 export function hasUpdateToInstall(state: UpdateState): boolean {
   return state.status === 'available' || state.status === 'downloaded';
 }
+
+/** localStorage: версія, про яку вже показали вікно «Вийшла нова версія» (воно — лише раз на версію) */
+export const UPDATE_PROMPTED_KEY = 'ovid_update_prompted';
+
+/**
+ * Чи показати вікно оновлення зараз: є що встановити, про цю версію ще не питали, і людина не зайнята
+ * (читає чи має відкриту іншу картку — тоді вікно зачекає до полиці).
+ */
+export function shouldPromptUpdate(state: UpdateState, promptedVersion: string | null, busy: boolean): boolean {
+  return !busy && hasUpdateToInstall(state) && !!state.version && state.version !== promptedVersion;
+}

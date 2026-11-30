@@ -1,12 +1,24 @@
 // Маленькі сцени-цикли для довідки «Клавіші й жести»: як у переліку прийомів у грі — натискається клавіша (чи
 // рухається миша), і одразу видно, що відбувається. Усе на CSS (Shortcuts.css), без відео й зовнішніх файлів.
 import React from 'react';
+import type { ActionId } from '../../controls/controls';
 import type { MouseAction, ShortcutId } from './shortcutList';
 
 type CSSVars = React.CSSProperties & Record<`--${string}`, string | number>;
 
-/** Сцени довідки клавіш і ще дві — для «Що нового» (тема «сталь», картка книжки) */
-export type DemoId = ShortcutId | 'steel' | 'editCard';
+/** Сцени довідки клавіш і ще кілька — для «Що нового» (тема «сталь», картка книжки, нове у 1.4.0) */
+export type DemoId =
+  | ShortcutId
+  | 'steel'
+  | 'editCard'
+  | 'marginNote'
+  | 'timeLeft'
+  | 'shelfBook'
+  | 'parcel'
+  | 'updatePrompt'
+  | 'smooth'
+  | 'controls'
+  | 'sheets';
 
 export interface DemoTexts {
   /** Підписи стрічки на книжці: «ЗМІСТ» і «↩ НАЗАД» */
@@ -16,7 +28,24 @@ export interface DemoTexts {
   sampleSearch: string;
   sampleLabel: string;
   sampleTitle: string;
+  /** Нотатка, яку «пишуть» на полі */
+  sampleNote: string;
+  /** Підпис у доку «≈ 12 хв до кінця розділу» — до і після перегортання */
+  timeLeft: [string, string];
+  /** Файл резервної копії бібліотеки */
+  /** Ярлик посилки: «КОМУ:» і ім'я */
+  parcelTo: string;
+  parcelName: string;
+  /** Кнопки вікна «Вийшла нова версія» */
+  updateLabel: string;
+  laterLabel: string;
   mouse: Record<MouseAction, string>;
+  /** Перша клавіша кожної дії з налаштувань керування — частинами (['Ctrl', 'E']); без клавіші — порожньо */
+  keys: Record<ActionId, string[]>;
+  /** Огляд книжки вмикається натисканням (а не тримають клавішу), кліком колесом, з поворотом камери */
+  lookToggle: boolean;
+  lookWheel: boolean;
+  lookRotate: boolean;
 }
 
 function Stage({ loop, name, children }: { loop: number; name: string; children: React.ReactNode }) {
@@ -31,10 +60,22 @@ const Text = ({ variant }: { variant?: 'chapter' | 'figure' }) => (
   <i className={variant ? `kd-text kd-text--${variant}` : 'kd-text'} />
 );
 
-function Book({ left, right, children }: { left?: 'chapter' | 'figure'; right?: 'chapter' | 'figure'; children?: React.ReactNode }) {
+function Book({
+  left,
+  right,
+  under,
+  children,
+}: {
+  left?: 'chapter' | 'figure';
+  right?: 'chapter' | 'figure';
+  /** Між палітуркою й сторінками: те, що визирає з-під сторінок (язички закладок) */
+  under?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
   return (
     <div className="kd-book">
       <div className="kd-cover" />
+      {under}
       <div className="kd-page kd-page--l">
         <Text variant={left} />
       </div>
@@ -64,17 +105,22 @@ interface Press {
   at: number;
   /** Натискається двічі за цикл (зміст, повний екран) */
   twice?: boolean;
+  /** Затиснута більшу частину циклу (огляд книжки з Shift) */
+  held?: boolean;
 }
 
 function Inputs({ presses, mouse }: { presses?: Press[]; mouse?: { label: string; wheel?: boolean } }) {
   return (
     <div className="kd-inputs">
-      {presses?.map((p, i) => (
+      {presses?.filter((p) => p.keys.length > 0).map((p, i) => (
         <span key={i} className="kd-combo">
           {p.keys.map((key, j) => (
             <React.Fragment key={j}>
               {j > 0 && <span className="kd-plus">+</span>}
-              <kbd className={p.twice ? 'kd-key kd-key--live kd-key--twice' : 'kd-key kd-key--live'} style={{ '--at': p.at } as CSSVars}>
+              <kbd
+                className={`kd-key kd-key--live${p.twice ? ' kd-key--twice' : ''}${p.held ? ' kd-key--held' : ''}`}
+                style={{ '--at': p.at } as CSSVars}
+              >
                 {key}
               </kbd>
             </React.Fragment>
@@ -158,6 +204,13 @@ function Case({ hole, steel, children }: { hole?: boolean; steel?: boolean; chil
   );
 }
 
+/** Резервна копія: корінці з першої полиці (у зменшеній шафі) летять у файл .ovd праворуч */
+const FLYING = [
+  { x: 92, y: 48, h: 32, dx: 137, dy: 10, color: '#7a2e22' },
+  { x: 101, y: 50, h: 30, dx: 128, dy: 9, color: '#8a6a2a' },
+  { x: 110, y: 47, h: 33, dx: 119, dy: 11, color: '#2e5560' },
+];
+
 /** Хромована рама «сталі»: поперечки вздовж дошок, стійки по стінках, кульки на стиках (координати шафи) */
 function ChromeFrame() {
   const rails = [4, 65, 123];
@@ -207,13 +260,170 @@ function demoFor(id: DemoId, tx: DemoTexts): React.ReactNode {
           <Inputs mouse={{ label: tx.mouse.drag }} />
         </Stage>
       );
+    case 'marginNote':
+      return (
+        <Stage loop={6} name="marginnote">
+          <Book>
+            <i className="kd-mn-select" />
+            <i className="kd-mn-uline" />
+            <span className="kd-mn-margin">{tx.sampleNote}</span>
+          </Book>
+          <div className="kd-mn-card">
+            <i className="kd-card-print" />
+            <span className="kd-mn-field">
+              <span className="kd-typed" style={{ '--chars': tx.sampleNote.length } as CSSVars}>
+                {tx.sampleNote}
+              </span>
+            </span>
+          </div>
+          <Inputs
+            presses={[
+              { keys: tx.keys.notes, at: 0.02 },
+              { keys: tx.keys.toolNote, at: 0.1 },
+              { keys: ['Enter'], at: 0.56 },
+            ]}
+          />
+        </Stage>
+      );
+    case 'timeLeft':
+      return (
+        <Stage loop={4.4} name="timeleft">
+          <Book>
+            <Turn dir="next" />
+          </Book>
+          <div className="kd-timedock">
+            <span className="kd-timedock-dots">⋮</span>
+            <span className="kd-timedock-label">
+              <span className="kd-time-a">{tx.timeLeft[0]}</span>
+              <span className="kd-time-b">{tx.timeLeft[1]}</span>
+            </span>
+          </div>
+          <Inputs presses={[{ keys: tx.keys.flipNext, at: 0.13 }]} />
+        </Stage>
+      );
+    case 'shelfBook':
+      return (
+        <Stage loop={5} name="shelfbook">
+          <Case hole />
+          <i className="kd-spine kd-spine--picked" />
+          <div className="kd-pick">
+            <i className="kd-pick-tip kd-pick-tip--1" />
+            <i className="kd-pick-tip kd-pick-tip--2" />
+            <i className="kd-pick-tip kd-pick-tip--3" />
+            <i className="kd-pick-block" />
+            <i className="kd-pick-cover" />
+            <i className="kd-pick-ribbon" />
+          </div>
+          <Cursor />
+          <Inputs mouse={{ label: tx.mouse.click }} />
+        </Stage>
+      );
+    case 'parcel':
+      return (
+        <Stage loop={5.5} name="parcel">
+          <Case />
+          <div className="kd-box">
+            <i className="kd-box-top" />
+            <i className="kd-box-front" />
+            <i className="kd-box-flap kd-box-flap--l" />
+            <i className="kd-box-flap kd-box-flap--r" />
+            <i className="kd-box-tape" />
+            <span className="kd-box-label">
+              <b>{tx.parcelTo}</b>
+              {tx.parcelName}
+            </span>
+            <i className="kd-box-stamp" />
+          </div>
+          {FLYING.map((f, i) => (
+            <i
+              key={i}
+              className="kd-fly"
+              style={{ left: f.x, top: f.y, height: f.h, background: f.color, '--dx': `${f.dx}px`, '--dy': `${f.dy}px`, '--d': i * 0.07 } as CSSVars}
+            />
+          ))}
+          <Inputs mouse={{ label: tx.mouse.wheelClick, wheel: true }} />
+        </Stage>
+      );
+    case 'updatePrompt':
+      return (
+        <Stage loop={5} name="update">
+          <Case />
+          <i className="kd-qbtn">?</i>
+          <div className="kd-prompt">
+            <i className="kd-sheet-title" />
+            <i className="kd-prompt-line" />
+            <i className="kd-prompt-line kd-prompt-line--short" />
+            <span className="kd-prompt-btns">
+              <span className="kd-prompt-btn kd-prompt-btn--go">{tx.updateLabel}</span>
+              <span className="kd-prompt-btn">{tx.laterLabel}</span>
+            </span>
+          </div>
+          <Cursor />
+          <Inputs mouse={{ label: tx.mouse.click }} />
+        </Stage>
+      );
+    case 'controls':
+      return (
+        <Stage loop={5} name="controls">
+          <div className="kd-set">
+            <i className="kd-sheet-title" />
+            <span className="kd-set-row">
+              <i className="kd-set-name" />
+              <span className="kd-set-slot">
+                <kbd className="kd-set-key kd-set-key--old">{tx.keys.bookmark.join('+') || 'B'}</kbd>
+                <span className="kd-set-key kd-set-key--wait">…</span>
+                <kbd className="kd-set-key kd-set-key--new">K</kbd>
+              </span>
+            </span>
+            <span className="kd-set-row">
+              <i className="kd-set-name kd-set-name--long" />
+              <kbd className="kd-set-key">{tx.keys.flipNext.join('+') || '→'}</kbd>
+            </span>
+            <span className="kd-set-row">
+              <i className="kd-set-name kd-set-name--short" />
+              <span className="kd-set-toggle">
+                <i className="kd-set-opt kd-set-opt--a" />
+                <i className="kd-set-opt kd-set-opt--b" />
+              </span>
+            </span>
+          </div>
+          <Cursor />
+          <Inputs presses={[{ keys: ['K'], at: 0.34 }]} mouse={{ label: tx.mouse.click }} />
+        </Stage>
+      );
+    case 'sheets':
+      return (
+        <Stage loop={4.8} name="sheets">
+          <div className="kd-lined">
+            <i className="kd-lined-title" />
+            <i className="kd-lined-text" style={{ top: 38, width: 104 }} />
+            <i className="kd-lined-text" style={{ top: 52, width: 86 }} />
+            <i className="kd-lined-key" style={{ top: 64 }} />
+            <i className="kd-lined-text" style={{ top: 66, left: 34, width: 70 }} />
+            <i className="kd-lined-text" style={{ top: 80, width: 96 }} />
+          </div>
+        </Stage>
+      );
+    case 'smooth':
+      return (
+        <Stage loop={5.2} name="smooth">
+          <Book>
+            <i className="kd-mark kd-mark--soft" style={{ left: 118, top: 43, width: 30 }} />
+            <i className="kd-mark kd-mark--soft kd-mark--later" style={{ left: 26, top: 75, width: 34 }} />
+          </Book>
+          <div className="kd-ribbon">
+            <span className="kd-ribbon-a">{tx.tocLabel}</span>
+            <span className="kd-ribbon-b">{tx.backLabel}</span>
+          </div>
+        </Stage>
+      );
     case 'flipNext':
       return (
         <Stage loop={3.2} name="flipnext">
           <Book right="chapter">
             <Turn dir="next" />
           </Book>
-          <Inputs presses={[{ keys: ['→'], at: 0.13 }]} />
+          <Inputs presses={[{ keys: tx.keys.flipNext, at: 0.13 }]} />
         </Stage>
       );
     case 'flipPrev':
@@ -222,7 +432,7 @@ function demoFor(id: DemoId, tx: DemoTexts): React.ReactNode {
           <Book left="figure">
             <Turn dir="prev" />
           </Book>
-          <Inputs presses={[{ keys: ['←'], at: 0.13 }]} />
+          <Inputs presses={[{ keys: tx.keys.flipPrev, at: 0.13 }]} />
         </Stage>
       );
     case 'dragCorner':
@@ -246,7 +456,67 @@ function demoFor(id: DemoId, tx: DemoTexts): React.ReactNode {
             <span className="kd-ribbon-a">{tx.tocLabel}</span>
             <span className="kd-ribbon-b">{tx.backLabel}</span>
           </div>
-          <Inputs presses={[{ keys: ['T'], at: 0.08, twice: true }]} />
+          <Inputs presses={[{ keys: tx.keys.contents, at: 0.08, twice: true }]} />
+        </Stage>
+      );
+    case 'bookmark':
+      return (
+        <Stage loop={3.6} name="bookmark">
+          <Book
+            under={
+              <>
+                <i className="kd-tab kd-tab--old" />
+                <i className="kd-tab kd-tab--new" />
+              </>
+            }
+          />
+          <Inputs presses={[{ keys: tx.keys.bookmark, at: 0.14 }]} />
+        </Stage>
+      );
+    case 'notes':
+      return (
+        <Stage loop={6.4} name="notes">
+          <Book>
+            <i className="kd-note kd-note--h" />
+            <i className="kd-note kd-note--u" />
+            <i className="kd-note kd-note--x" />
+            <svg className="kd-pen" viewBox="0 0 100 126" aria-hidden="true">
+              <path d="M30 60c-14-2-17-14-2-18s50-3 56 4-6 15-25 16-36-1-33-8" pathLength={1} />
+            </svg>
+          </Book>
+          <Inputs
+            presses={[
+              { keys: tx.keys.notes, at: 0.02 },
+              { keys: tx.keys.toolHighlight, at: 0.12 },
+              { keys: tx.keys.toolUnderline, at: 0.32 },
+              { keys: tx.keys.toolStrike, at: 0.51 },
+              { keys: tx.keys.toolPen, at: 0.69 },
+            ]}
+          />
+        </Stage>
+      );
+    case 'undoNote':
+      return (
+        <Stage loop={3.8} name="undonote">
+          <Book>
+            <i className="kd-note kd-note--keep" />
+            <i className="kd-note kd-note--undo" />
+          </Book>
+          <Inputs presses={[{ keys: tx.keys.undoNote, at: 0.5 }]} />
+        </Stage>
+      );
+    case 'notesList':
+      return (
+        <Stage loop={4.4} name="noteslist">
+          <Book />
+          <div className="kd-panel">
+            <i className="kd-panel-title" />
+            <i className="kd-note-row" style={{ '--chip': '#ffd54a' } as CSSVars} />
+            <i className="kd-note-row" style={{ '--chip': '#2e7d4f' } as CSSVars} />
+            <i className="kd-note-row kd-note-row--pick" style={{ '--chip': '#c0392b' } as CSSVars} />
+            <i className="kd-note-row" style={{ '--chip': '#2a5db0' } as CSSVars} />
+          </div>
+          <Inputs presses={[{ keys: tx.keys.notesList, at: 0.04 }]} />
         </Stage>
       );
     case 'search':
@@ -268,7 +538,7 @@ function demoFor(id: DemoId, tx: DemoTexts): React.ReactNode {
             <i className="kd-panel-row" />
             <i className="kd-panel-row" />
           </div>
-          <Inputs presses={[{ keys: ['Ctrl', 'F'], at: 0.03 }]} />
+          <Inputs presses={[{ keys: tx.keys.search, at: 0.03 }]} />
         </Stage>
       );
     case 'searchNext':
@@ -296,9 +566,20 @@ function demoFor(id: DemoId, tx: DemoTexts): React.ReactNode {
           <div className="kd-dock">⋮</div>
           <Inputs
             presses={[
-              { keys: ['↓'], at: 0.11 },
-              { keys: ['↑'], at: 0.56 },
+              { keys: tx.keys.dockHide, at: 0.11 },
+              { keys: tx.keys.dockShow, at: 0.56 },
             ]}
+          />
+        </Stage>
+      );
+    case 'lookAround':
+      return (
+        <Stage loop={5.2} name={tx.lookRotate ? 'look-turn' : 'look'}>
+          <Book under={<i className="kd-tab kd-tab--old" />} />
+          <Cursor />
+          <Inputs
+            presses={[{ keys: tx.keys.lookAround, at: 0.06, held: !tx.lookToggle }]}
+            mouse={tx.lookWheel ? { label: tx.mouse.wheelClick, wheel: true } : undefined}
           />
         </Stage>
       );

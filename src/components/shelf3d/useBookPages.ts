@@ -34,6 +34,7 @@ import { NoteEntry, NoteSource, detectNotes, fileKeyOf, labelPrefixLength } from
 import { isContentsHeading } from './pdfContents';
 import { StyleSheetIndex, emptyStyleSheet, parseStyleSheet, resolveStyle } from './epubStyles';
 import { lineSearchText, type PageHighlight } from './bookSearch';
+import { MARGIN_NOTE_MAX_LINES, layoutMarginNotes, type PageInk, type TextPos } from './annotations';
 import {
   STYLE_BOLD,
   STYLE_ITALIC,
@@ -555,8 +556,19 @@ function lineXAt(ctx: CanvasRenderingContext2D, line: string, rawPos: number, pl
 
 const MARK_SOFT = 'rgba(255, 214, 72, 0.5)';
 const MARK_STRONG = 'rgba(255, 168, 24, 0.8)';
+/** Виділення, поки його тягнуть мишею (інструмент маркер / підкреслення / закреслення) */
+const MARK_SELECT = 'rgba(74, 132, 255, 0.3)';
 
 const pxOf = (font: string): number => Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 24);
+
+/** Маркер читача: його колір, напівпрозорий (множиться з папером, як справжній текстовий маркер) */
+function markerFill(color: string | undefined): string {
+  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return MARK_SOFT;
+  const n = parseInt(color.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, 0.62)`;
+}
+
+const isLineMark = (m: PageHighlight) => m.kind === 'underline' || m.kind === 'strike' || m.kind === 'note';
 
 /** Маркер під знайденим словом: малюється ДО тексту рядка й множиться з папером, як справжній текстовий маркер */
 function drawMarks(
@@ -569,11 +581,13 @@ function drawMarks(
   fonts: StyleFonts
 ) {
   if (!marks || marks.length === 0) return;
+  const fills = marks.filter((m) => !isLineMark(m));
+  if (fills.length === 0) return;
   const { raw } = lineSearchText(line);
   if (raw.length === 0) return;
   ctx.save();
   ctx.globalCompositeOperation = 'multiply';
-  for (const m of marks) {
+  for (const m of fills) {
     const from = Math.min(m.from, raw.length - 1);
     const to = Math.min(Math.max(m.to, from + 1), raw.length);
     const x0 = lineXAt(ctx, line, raw[from], place, fonts);
@@ -583,7 +597,8 @@ function drawMarks(
     const left = x0 - 3;
     const w = x1 - x0 + 6;
     const r = Math.min(fontPx * 0.2, w / 2);
-    ctx.fillStyle = m.strong ? MARK_STRONG : MARK_SOFT;
+    ctx.fillStyle =
+      m.kind === 'select' ? MARK_SELECT : m.kind === 'highlight' ? markerFill(m.color) : m.strong ? MARK_STRONG : MARK_SOFT;
     ctx.beginPath();
     ctx.moveTo(left + r, top);
     ctx.arcTo(left + w, top, left + w, top + h, r);
@@ -596,13 +611,246 @@ function drawMarks(
   ctx.restore();
 }
 
+/** Підкреслення й закреслення читача: лінії чорнилом ПІСЛЯ тексту рядка (закреслення має лягти поверх літер) */
+function drawLineMarks(
+  ctx: CanvasRenderingContext2D,
+  line: string,
+  marks: PageHighlight[] | undefined,
+  place: LinePlace,
+  baselineY: number,
+  fontPx: number,
+  fonts: StyleFonts
+) {
+  if (!marks || marks.length === 0) return;
+  const lines = marks.filter(isLineMark);
+  if (lines.length === 0) return;
+  const { raw } = lineSearchText(line);
+  if (raw.length === 0) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(1.6, fontPx * 0.075);
+  for (const m of lines) {
+    const from = Math.min(m.from, raw.length - 1);
+    const to = Math.min(Math.max(m.to, from + 1), raw.length);
+    const x0 = lineXAt(ctx, line, raw[from], place, fonts);
+    const x1 = lineXAt(ctx, line, raw[to - 1] + 1, place, fonts);
+    const y = m.kind === 'strike' ? baselineY - fontPx * 0.29 : baselineY + fontPx * 0.17;
+    ctx.strokeStyle = m.color ?? '#c0392b';
+    // текст із нотаткою на полях — пунктиром, щоб не сплутати з підкресленням
+    ctx.setLineDash(m.kind === 'note' ? [4, 3] : []);
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    ctx.lineTo(x1, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Нотатки на полях: дрібний курсив на зовнішньому полі сторінки */
+const MARGIN_NOTE_FONT = 'italic 400 14px "Literata", Georgia, serif';
+const MARGIN_NOTE_LINE = 17;
+
+/** Де на сторінці стоїть нотатка на полях — щоб клік по ній її відкривав (pageNoteAt) */
+interface NoteBox {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Текст у рядки заданої ширини. Слово, що не влазить, переноситься за складами, як у книжці (той самий
+ * переносник); якщо й склад не влазить навіть у порожній рядок — по буквах. Більше maxLines — останній рядок з «…».
+ */
+function wrapNoteText(ctx: CanvasRenderingContext2D, text: string, width: number, maxLines: number): string[] {
+  const lines: string[] = [];
+  const fits = (s: string) => ctx.measureText(s).width <= width;
+  for (const para of text.trim().split(/\r?\n/)) {
+    let line = '';
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      const tryLine = line ? `${line} ${word}` : word;
+      if (fits(tryLine)) {
+        line = tryLine;
+        continue;
+      }
+      const cuts = (/[Ѐ-ӿ]/.test(word) ? hyphenatorUk : hyphenatorEn)(word);
+      let rest = word;
+      let given = 0; // скільки букв слова вже стоїть у попередніх рядках
+      while (rest) {
+        const prefix = line ? `${line} ` : '';
+        if (fits(prefix + rest)) {
+          line = prefix + rest;
+          rest = '';
+          break;
+        }
+        // найдовший шматок до складу, що влазить разом із дефісом
+        let best = 0;
+        for (const cut of cuts) {
+          const k = cut - given;
+          if (k > 0 && k < rest.length && fits(`${prefix}${rest.slice(0, k)}-`)) best = k;
+        }
+        if (best > 0) {
+          lines.push(`${prefix}${rest.slice(0, best)}-`);
+          rest = rest.slice(best);
+          given += best;
+          line = '';
+          continue;
+        }
+        if (line) {
+          // на цьому рядку слову місця немає — з нового
+          lines.push(line);
+          line = '';
+          continue;
+        }
+        // навіть склад не влазить у порожній рядок — ріжемо по буквах
+        let n = rest.length - 1;
+        while (n > 1 && !fits(`${rest.slice(0, n)}-`)) n--;
+        lines.push(`${rest.slice(0, n)}-`);
+        rest = rest.slice(n);
+        given += n;
+      }
+    }
+    if (line) lines.push(line);
+  }
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines);
+  let last = kept[maxLines - 1];
+  while (last.length > 1 && !fits(`${last}…`)) last = last.slice(0, -1);
+  kept[maxLines - 1] = `${last.trimEnd()}…`;
+  return kept;
+}
+
+/**
+ * Нотатки на зовнішньому полі: біля рядка, з якого починається позначка; на лівій сторінці вирівняні до тексту
+ * (праворуч), на правій — ліворуч. Повертає, де стоїть кожна (для кліку).
+ */
+function drawMarginNotes(ctx: CanvasRenderingContext2D, marks: PageHighlight[] | null, boxes: PageLineBox[], isLeft: boolean): NoteBox[] {
+  if (!marks) return [];
+  const firsts = new Map<string, { mark: PageHighlight; top: number }>();
+  for (const m of marks) {
+    if (m.kind !== 'note' || !m.id || firsts.has(m.id)) continue;
+    const box = boxes.find((b) => b.area === m.area && b.block === m.block && b.line === m.line);
+    if (box) firsts.set(m.id, { mark: m, top: box.top });
+  }
+  if (firsts.size === 0) return [];
+  const marginW = isLeft ? PAGE_FRAME.leftMarginOuter : PAGE_FRAME.canvasWidth - PAGE_FRAME.leftMarginInner - PAGE_FRAME.width;
+  const x0 = isLeft ? 6 : PAGE_FRAME.leftMarginInner + PAGE_FRAME.width + 7;
+  const width = marginW - 13;
+  ctx.save();
+  ctx.font = MARGIN_NOTE_FONT;
+  const blocks = Array.from(firsts.entries()).map(([id, f]) => {
+    const lines = wrapNoteText(ctx, f.mark.note ?? '', width, MARGIN_NOTE_MAX_LINES);
+    return { id, top: f.top + 4, height: lines.length * MARGIN_NOTE_LINE, lines, color: f.mark.color };
+  });
+  const placed = layoutMarginNotes(
+    blocks.filter((b) => b.lines.length > 0),
+    8,
+    PAGE_FRAME.canvasHeight - 70
+  );
+  const out: NoteBox[] = [];
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.textAlign = isLeft ? 'right' : 'left';
+  ctx.textBaseline = 'alphabetic';
+  for (const p of placed) {
+    const b = blocks.find((x) => x.id === p.id)!;
+    ctx.fillStyle = b.color ?? '#2e7d4f';
+    b.lines.forEach((line, i) => ctx.fillText(line, isLeft ? x0 + width : x0, p.y + (i + 1) * MARGIN_NOTE_LINE - 4));
+    out.push({ id: p.id, x: x0 - 6, y: p.y - 4, w: width + 12, h: b.height + 8 });
+  }
+  ctx.restore();
+  return out;
+}
+
+/** Нотатки на полях тієї верстки сторінки, що зараз намальована (останній рендер виграє) */
+const noteBoxCache = new Map<string, NoteBox[]>();
+/** Нотатки на полях кожного полотна — коли полотно береться з кешу, вони мають бути ті самі */
+const noteBoxesOfCanvas = new WeakMap<HTMLCanvasElement, NoteBox[]>();
+
+function noteBoxCacheSet(key: string, boxes: NoteBox[]) {
+  noteBoxCache.delete(key);
+  noteBoxCache.set(key, boxes);
+  while (noteBoxCache.size > 64) {
+    const oldest = noteBoxCache.keys().next().value;
+    if (oldest === undefined) break;
+    noteBoxCache.delete(oldest);
+  }
+}
+
 function highlightSignature(marks: PageHighlight[]): string {
   let h = 5381;
   for (const m of marks) {
-    const s = `${m.area}${m.block}.${m.line}.${m.from}.${m.to}${m.strong ? '!' : ''};`;
+    const s = `${m.area}${m.block}.${m.line}.${m.from}.${m.to}${m.strong ? '!' : ''}${m.kind ?? ''}${m.color ?? ''}${m.id ?? ''}${m.note ?? ''};`;
     for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   }
   return (h >>> 0).toString(36);
+}
+
+function inkSignature(ink: PageInk[]): string {
+  let h = 5381;
+  for (const s of ink) {
+    const k = `${s.id}.${s.points.length}.${s.color}.${s.width};`;
+    for (let i = 0; i < k.length; i++) h = ((h << 5) + h + k.charCodeAt(i)) | 0;
+  }
+  return (h >>> 0).toString(36);
+}
+
+/** Штрихи ручки: плавна лінія крізь точки (криві через середини відрізків), чорнило множиться з папером */
+function drawInk(ctx: CanvasRenderingContext2D, ink: PageInk[] | undefined) {
+  if (!ink || ink.length === 0) return;
+  const W = PAGE_FRAME.canvasWidth;
+  const H = PAGE_FRAME.canvasHeight;
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const s of ink) {
+    const p = s.points;
+    if (p.length < 4) continue;
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = s.width;
+    ctx.beginPath();
+    ctx.moveTo(p[0] * W, p[1] * H);
+    for (let i = 2; i + 3 < p.length; i += 2) {
+      ctx.quadraticCurveTo(p[i] * W, p[i + 1] * H, ((p[i] + p[i + 2]) / 2) * W, ((p[i + 1] + p[i + 3]) / 2) * H);
+    }
+    ctx.lineTo(p[p.length - 2] * W, p[p.length - 1] * H);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Де стоїть рядок тексту на сторінці — щоб знайти слово під курсором (pageTextPosAt) */
+export interface PageLineBox {
+  area: 'body' | 'note';
+  block: number;
+  line: number;
+  /** Сирий рядок (зі стилями) */
+  text: string;
+  place: LinePlace;
+  /** Рядкова коробка: верх і висота (логічні пікселі сторінки) */
+  top: number;
+  height: number;
+  /** Шрифт рядка й міжлітерний інтервал — як під час малювання (від них залежить ширина) */
+  font: string;
+  letterSpacing: string;
+  fonts: StyleFonts;
+}
+
+type LineRecorder = (box: Omit<PageLineBox, 'area' | 'block'>) => void;
+
+/** Коробки рядків для кожної верстки сторінки (без масштабу й позначок: вони рядків не зсувають) */
+const lineBoxCache = new Map<string, PageLineBox[]>();
+
+function lineBoxCacheSet(key: string, boxes: PageLineBox[]) {
+  lineBoxCache.delete(key);
+  lineBoxCache.set(key, boxes);
+  while (lineBoxCache.size > 64) {
+    const oldest = lineBoxCache.keys().next().value;
+    if (oldest === undefined) break;
+    lineBoxCache.delete(oldest);
+  }
 }
 
 /** Примітки внизу текстового блоку: коротка розділова лінія, під нею — дрібний текст. Місце під них уже враховано у верстці. */
@@ -611,7 +859,8 @@ function drawNotes(
   notes: PageNote[],
   x: number,
   width: number,
-  marksOf?: (note: number, line: number) => PageHighlight[] | undefined
+  marksOf?: (note: number, line: number) => PageHighlight[] | undefined,
+  record?: (note: number, box: Omit<PageLineBox, 'area' | 'block'>) => void
 ) {
   const total = notesBlockHeight(notes);
   if (total <= 0) return;
@@ -637,9 +886,22 @@ function drawNotes(
       const base = y + PAGE_FRAME.noteLineHeight * PAGE_FRAME.baselineRatio;
       // як і в основному тексті: останній рядок примітки не розтягується
       const isLast = li === note.lines.length - 1;
-      drawMarks(ctx, line, marksOf?.(ni, li), isLast ? { x } : { x, justifyWidth: width }, base, notePx, NOTE_FONTS);
+      const place: LinePlace = isLast ? { x } : { x, justifyWidth: width };
+      const marks = marksOf?.(ni, li);
+      drawMarks(ctx, line, marks, place, base, notePx, NOTE_FONTS);
       if (isLast) fillRich(ctx, line, x, base, 'left', NOTE_FONTS);
       else drawJustifiedLine(ctx, line, x, base, width, NOTE_FONTS);
+      drawLineMarks(ctx, line, marks, place, base, notePx, NOTE_FONTS);
+      record?.(ni, {
+        line: li,
+        text: line,
+        place,
+        top: y,
+        height: PAGE_FRAME.noteLineHeight,
+        font: PAGE_FRAME.fontNote,
+        letterSpacing: '0px',
+        fonts: NOTE_FONTS,
+      });
       y += PAGE_FRAME.noteLineHeight;
     });
   });
@@ -653,7 +915,8 @@ function drawTextItem(
   x: number,
   startY: number,
   width: number,
-  marksOf?: (line: number) => PageHighlight[] | undefined
+  marksOf?: (line: number) => PageHighlight[] | undefined,
+  record?: LineRecorder
 ): number {
   const isHeading = !!item.isHeading;
   const lh = isHeading ? PAGE_FRAME.lineHeightHeading : PAGE_FRAME.lineHeightNormal;
@@ -663,15 +926,21 @@ function drawTextItem(
   const align = isHeading ? 'center' : item.align || (item.centered ? 'center' : undefined);
   const fontPx = pxOf(isHeading ? PAGE_FRAME.fontHeading : PAGE_FRAME.fontNormal);
 
-  ctx.font = isHeading ? PAGE_FRAME.fontHeading : PAGE_FRAME.fontNormal;
+  const font = isHeading ? PAGE_FRAME.fontHeading : PAGE_FRAME.fontNormal;
+  ctx.font = font;
   ctx.fillStyle = isHeading ? '#150c06' : '#0d0703';
 
   if (align) {
-    if (isHeading) (ctx as any).letterSpacing = '0.6px';
+    const letterSpacing = isHeading ? '0.6px' : '0px';
+    if (isHeading) (ctx as any).letterSpacing = letterSpacing;
     const anchorX = align === 'right' ? x + width : align === 'left' ? x : x + width / 2;
     lines.forEach((line, i) => {
-      drawMarks(ctx, line, marksOf?.(i), { x: anchorX, align }, y + baseline, fontPx, BODY_FONTS);
+      const place: LinePlace = { x: anchorX, align };
+      const marks = marksOf?.(i);
+      drawMarks(ctx, line, marks, place, y + baseline, fontPx, BODY_FONTS);
       fillRich(ctx, line, anchorX, y + baseline, align);
+      drawLineMarks(ctx, line, marks, place, y + baseline, fontPx, BODY_FONTS);
+      record?.({ line: i, text: line, place, top: y, height: lh, font, letterSpacing, fonts: BODY_FONTS });
       y += lh;
     });
     (ctx as any).letterSpacing = '0px';
@@ -684,9 +953,13 @@ function drawTextItem(
       const isLast = i === lines.length - 1;
       const by = y + baseline;
       const flush = isLast && lastIsEnd;
-      drawMarks(ctx, lines[i], marksOf?.(i), flush ? { x: x + indent } : { x: x + indent, justifyWidth: width - indent }, by, fontPx, BODY_FONTS);
+      const place: LinePlace = flush ? { x: x + indent } : { x: x + indent, justifyWidth: width - indent };
+      const marks = marksOf?.(i);
+      drawMarks(ctx, lines[i], marks, place, by, fontPx, BODY_FONTS);
       if (flush) fillRich(ctx, lines[i], x + indent, by);
       else drawJustifiedLine(ctx, lines[i], x + indent, by, width - indent);
+      drawLineMarks(ctx, lines[i], marks, place, by, fontPx, BODY_FONTS);
+      record?.({ line: i, text: lines[i], place, top: y, height: lh, font, letterSpacing: '0px', fonts: BODY_FONTS });
       y += lh;
     }
   }
@@ -730,15 +1003,24 @@ export function getRenderedPageCanvas(
   isLeft: boolean,
   _totalPages = 0,
   onImageReady?: () => void,
-  /** Знайдене пошуком на цій сторінці — підсвічується маркером */
-  highlights?: PageHighlight[]
+  /** Знайдене пошуком і позначки читача (маркер, підкреслення, закреслення) на цій сторінці */
+  highlights?: PageHighlight[],
+  /** Штрихи ручки на цій сторінці */
+  ink?: PageInk[]
 ): HTMLCanvasElement {
   const hl = highlights && highlights.length > 0 ? highlights : null;
+  const inkHere = ink && ink.length > 0 ? ink : null;
+  const layoutKey = layoutKeyOf(page, pageNum, title, isLeft);
   const cacheKey =
-    `p${LAYOUT_VERSION}_s${getRenderScale()}_${pageNum}_${isLeft ? 'L' : 'R'}_${pageSignature(page, title)}` +
-    (hl ? `_h${highlightSignature(hl)}` : '');
+    `p${LAYOUT_VERSION}_s${getRenderScale()}_${layoutKey}` +
+    (hl ? `_h${highlightSignature(hl)}` : '') +
+    (inkHere ? `_i${inkSignature(inkHere)}` : '');
   const cached = cacheGet(cacheKey);
-  if (cached) return cached;
+  if (cached) {
+    noteBoxCacheSet(layoutKey, noteBoxesOfCanvas.get(cached) ?? []);
+    return cached;
+  }
+  const boxes: PageLineBox[] = [];
   let marks: Map<string, PageHighlight[]> | null = null;
   if (hl) {
     marks = new Map();
@@ -835,12 +1117,27 @@ export function getRenderedPageCanvas(
       }
       y = drawY + item.h + 14;
     } else if (item.type === 'text' && item.lines) {
-      y = drawTextItem(ctx, item, paddingX, y, PAGE_FRAME.width, marks ? (li) => marks!.get(`body:${bi}:${li}`) : undefined);
+      y = drawTextItem(
+        ctx,
+        item,
+        paddingX,
+        y,
+        PAGE_FRAME.width,
+        marks ? (li) => marks!.get(`body:${bi}:${li}`) : undefined,
+        (box) => boxes.push({ ...box, area: 'body', block: bi })
+      );
     }
   }
 
   if (page?.notes && page.notes.length > 0) {
-    drawNotes(ctx, page.notes, paddingX, PAGE_FRAME.width, marks ? (ni, li) => marks!.get(`note:${ni}:${li}`) : undefined);
+    drawNotes(
+      ctx,
+      page.notes,
+      paddingX,
+      PAGE_FRAME.width,
+      marks ? (ni, li) => marks!.get(`note:${ni}:${li}`) : undefined,
+      (ni, box) => boxes.push({ ...box, area: 'note', block: ni })
+    );
   }
 
   // Номер сторінки — просто число, по центру текстового блоку. Без номера: порожні сторінки й ілюстрації.
@@ -848,8 +1145,88 @@ export function getRenderedPageCanvas(
     drawFolio(ctx, pageNum, paddingX, PAGE_FRAME.width);
   }
 
+  // Нотатки читача на полях — біля рядків, до яких вони
+  const noteBoxes = drawMarginNotes(ctx, hl, boxes, isLeft);
+  noteBoxesOfCanvas.set(canvas, noteBoxes);
+  noteBoxCacheSet(layoutKey, noteBoxes);
+
+  // Ручка — поверх усього: її могли провести й по полях, і по ілюстрації
+  drawInk(ctx, inkHere ?? undefined);
+
+  lineBoxCacheSet(layoutKey, boxes);
   cacheSet(cacheKey, canvas);
   return canvas;
+}
+
+function layoutKeyOf(page: RenderBookPage | undefined, pageNum: number, title: string, isLeft: boolean): string {
+  return `${pageNum}_${isLeft ? 'L' : 'R'}_${pageSignature(page, title)}`;
+}
+
+/** Нотатка на полях під точкою (x, y) у логічних пікселях сторінки; null — там немає нотатки */
+export function pageNoteAt(
+  page: RenderBookPage | undefined,
+  pageIndex: number,
+  title: string,
+  isLeft: boolean,
+  x: number,
+  y: number
+): string | null {
+  const boxes = noteBoxCache.get(layoutKeyOf(page, pageIndex + 1, title, isLeft));
+  return boxes?.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)?.id ?? null;
+}
+
+let measureContext: CanvasRenderingContext2D | null = null;
+
+/**
+ * Слово під курсором: точка (x, y) у логічних пікселях сторінки → рядок і межа між символами в його пошуковому
+ * тексті (як у PageHighlight). Поза рядками — найближчий рядок, щоб виділення не обривалося на полях.
+ * null — на сторінці немає тексту. pageIndex — від 0 (номер сторінки на ній — pageIndex + 1).
+ */
+export function pageTextPosAt(
+  page: RenderBookPage | undefined,
+  pageIndex: number,
+  title: string,
+  isLeft: boolean,
+  x: number,
+  y: number
+): TextPos | null {
+  const key = layoutKeyOf(page, pageIndex + 1, title, isLeft);
+  let boxes = lineBoxCache.get(key);
+  if (!boxes) {
+    getRenderedPageCanvas(page, pageIndex + 1, title, isLeft);
+    boxes = lineBoxCache.get(key);
+  }
+  const candidates = (boxes ?? []).filter((b) => lineSearchText(b.text).raw.length > 0);
+  if (candidates.length === 0) return null;
+  let best = candidates[0];
+  let bestDist = Infinity;
+  for (const b of candidates) {
+    const d = y < b.top ? b.top - y : y > b.top + b.height ? y - (b.top + b.height) : 0;
+    if (d < bestDist) {
+      bestDist = d;
+      best = b;
+    }
+  }
+  measureContext ??= document.createElement('canvas').getContext('2d');
+  const ctx = measureContext;
+  if (!ctx) return null;
+  const { raw } = lineSearchText(best.text);
+  const n = raw.length;
+  ctx.font = best.font;
+  (ctx as any).letterSpacing = best.letterSpacing;
+  // межі між символами: k = 0…n (n — після останнього)
+  const xAt = (k: number) => lineXAt(ctx, best.text, k < n ? raw[k] : raw[n - 1] + 1, best.place, best.fonts);
+  let lo = 0;
+  let hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (xAt(mid) < x) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo > 0 && x - xAt(lo - 1) < xAt(lo) - x) lo--;
+  const onLine = bestDist === 0 && x >= xAt(0) - 6 && x <= xAt(n) + 6;
+  (ctx as any).letterSpacing = '0px';
+  return { page: pageIndex, area: best.area, block: best.block, line: best.line, char: lo, onLine };
 }
 
 /* ───────────────────────── зміст ───────────────────────── */

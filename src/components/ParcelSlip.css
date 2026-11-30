@@ -1,0 +1,249 @@
+/*
+ * Накладна посилки — лінований аркуш ліворуч угорі полиці (коробка — під ним, у 3D). Та сама лінійка, що й на інших
+ * аркушах (BookShelf.css .uf-doc): крок 28 px, текст на 20-му пікселі кроку, масштаб — zoom за екраном; відступи
+ * й ширина діляться на масштаб, бо zoom множить і їх.
+ */
+.parcel-slip {
+  --rule: 28px;
+  position: absolute;
+  top: calc(52px / var(--ui-scale, 1));
+  left: calc(24px / var(--ui-scale, 1));
+  width: min(300px, calc((100vw - 48px) / var(--ui-scale, 1)));
+  /* дуже низьке вікно: аркуш закінчується над доком і гортається (лінії — разом із текстом); висота — ціла кількість
+     рядків, як у шухляд читання: --ui-drawer-rows рахує саме цей простір (заголовок вікна + 52 зверху, док знизу) */
+  max-height: calc(var(--ui-drawer-rows, 12) * var(--rule));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(43, 36, 26, 0.25) transparent;
+  zoom: var(--ui-scale, 1);
+  z-index: 6;
+  box-sizing: border-box;
+  padding: var(--rule) 18px var(--rule) 36px;
+  background:
+    linear-gradient(to right, transparent 16px, rgba(196, 90, 66, 0.5) 16px 17.5px, transparent 17.5px),
+    repeating-linear-gradient(to bottom, transparent 0 20px, rgba(94, 118, 169, 0.28) 20px 21px, transparent 21px var(--rule)),
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  background-attachment: scroll, local, scroll;
+  border-radius: 10px;
+  box-shadow:
+    0 1px 0 #cfc8b8 inset,
+    0 24px 60px rgba(0, 0, 0, 0.6),
+    0 4px 12px rgba(0, 0, 0, 0.4);
+  font-family: 'Literata', Georgia, serif;
+  font-size: 14px;
+  line-height: var(--rule);
+  color: #2b241a;
+  user-select: none;
+  animation: parcel-slip-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes parcel-slip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.parcel-slip .uf-input {
+  margin-bottom: 0;
+}
+
+.parcel-slip-hint {
+  margin-bottom: var(--rule);
+}
+
+.parcel-slip-count {
+  margin-top: 0;
+}
+
+/* Перелік у коробці: рядок — крок; довгий гортається рядками (і текст знову на лініях) */
+.parcel-slip-list {
+  max-height: calc(6 * var(--rule));
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(43, 36, 26, 0.25) transparent;
+}
+
+.parcel-slip-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  scroll-snap-align: start;
+}
+
+.parcel-slip-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+
+.parcel-slip-author {
+  font-size: 13.5px;
+  font-style: italic;
+  color: #625a41;
+}
+
+.parcel-slip-have {
+  flex-shrink: 0;
+  position: relative;
+  top: 1px;
+  font-size: 12px;
+  font-style: italic;
+  color: #7b6f5d;
+}
+
+.parcel-slip-take {
+  flex-shrink: 0;
+  height: var(--rule);
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: rgba(43, 36, 26, 0.5);
+  font-size: 20px;
+  line-height: var(--rule);
+  cursor: pointer;
+}
+
+.parcel-slip-take:hover,
+.parcel-slip-take:focus-visible {
+  color: #8c3222;
+}
+
+.parcel-slip-status {
+  font-size: 13.5px;
+  font-style: italic;
+  font-weight: 600;
+  color: #2b241a;
+  /* довга назва файлу без пробілів не вилазить за аркуш */
+  overflow-wrap: anywhere;
+}
+
+.parcel-slip-error {
+  color: #8a3a26;
+}
+
+.parcel-slip-to {
+  font-size: 15px;
+  font-style: italic;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Вага посилки: «ВАГА 3 кг» і чи оплачено марками «Вага» — рядок лінійки; не вміщається — статус на наступному */
+.parcel-slip-weight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+}
+
+.parcel-slip-weight-due,
+.parcel-slip-weight-ok {
+  font-size: 13.5px;
+  font-style: italic;
+  font-weight: 600;
+}
+
+.parcel-slip-where {
+  font-size: 14px;
+  font-style: italic;
+  font-weight: 600;
+  color: #23396b;
+}
+
+.parcel-slip-weight-none {
+  font-size: 13.5px;
+  font-style: italic;
+  color: #7b6f5d;
+}
+
+.parcel-slip-weight-due {
+  color: #9a3b26;
+}
+
+.parcel-slip-weight-ok {
+  color: #3f6b3a;
+}
+
+/* «Наліпити марки…» — посилання на своєму рядку (13.5 px сідає на лінію без зсуву) */
+.parcel-slip-stamps .uf-link {
+  top: 0;
+  font-size: 13.5px;
+}
+
+/*
+ * «Мої нотатки й закладки» і перемикач: не вміщаються в рядок — перемикач переходить на наступний крок (28 + 4 + 24).
+ * Підпис сам ламається на два рядки лише тоді, коли не вміщається навіть сам (дуже вузьке вікно) — рядки ті самі 28.
+ */
+.parcel-slip .parcel-slip-notes {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+/*
+ * Кнопки — порівну, кожна в один рядок («Відкрити коробку» не ламається). Не вміщаються поряд (вузьке вікно) —
+ * друга стає під першою: смуга росте на два кроки (12 + 44 + 12 + 44 = 4 × 28), обидві — на всю ширину.
+ */
+.parcel-slip .uf-actions {
+  flex-wrap: wrap;
+  height: auto;
+  row-gap: 12px;
+}
+
+.parcel-slip .uf-btn-primary,
+.parcel-slip .uf-btn-quiet-paper {
+  flex: 1;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.parcel-slip .uf-btn-primary {
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
+}
+
+.parcel-slip .uf-btn-quiet-paper {
+  font-size: 12.5px;
+}
+
+.parcel-slip button:focus-visible {
+  outline: 2px solid #b4533c;
+  outline-offset: 2px;
+}
+
+.parcel-slip .uf-btn-primary:disabled,
+.parcel-slip .uf-btn-quiet-paper:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* «+ У посилку» в картці книжки — помітна (темна); коли книжка вже в коробці — світла з галочкою */
+.closet3d-panel .closet3d-parcel-btn {
+  border-color: #2b241a;
+  background: #2b241a;
+  color: #f6f4ed;
+}
+
+.closet3d-panel .closet3d-parcel-btn:hover {
+  background: #3d3423;
+}
+
+.closet3d-panel .closet3d-parcel-btn.in {
+  border-color: rgba(43, 36, 26, 0.3);
+  background: #f6f4ed;
+  color: #2b241a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .parcel-slip {
+    animation: none;
+  }
+}

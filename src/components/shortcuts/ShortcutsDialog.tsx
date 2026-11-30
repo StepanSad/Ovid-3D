@@ -1,9 +1,11 @@
 // Довідка «Клавіші й жести» (F1 або «?» на полиці): перелік дій із клавішами й наочна сцена обраної дії.
 import React, { useMemo } from 'react';
 import { useI18n } from '../../i18n';
-import { SHORTCUT_GROUPS, type KeyCap } from './shortcutList';
+import { guideKeys, useControls } from '../../controls/controls';
+import { SHORTCUT_GROUPS, keysFor, type KeyCap } from './shortcutList';
 import { MouseIcon } from './ShortcutDemos';
 import { ShowcaseSheet, useDemoTexts, type ShowcaseGroup } from './ShowcaseSheet';
+import { markKey } from './keyText';
 
 interface ShortcutsDialogProps {
   open: boolean;
@@ -15,8 +17,11 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
   const { t } = useI18n();
   const s = t.shortcuts;
   const texts = useDemoTexts();
+  const controls = useControls();
 
   const groups: ShowcaseGroup[] = useMemo(() => {
+    // клавіші в описах — «ковпачками» (KeyText), а не словами курсивом
+    const keys = guideKeys(controls, s.keySpace, s.unassigned, markKey);
     const renderCaps = (combos: KeyCap[][]) =>
       combos.map((combo, i) => (
         <React.Fragment key={i}>
@@ -29,7 +34,7 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
                   <kbd className="sc-key">{cap.key === 'Space' ? s.keySpace : cap.key}</kbd>
                 ) : (
                   <span className="sc-mouse">
-                    <MouseIcon wheel={cap.mouse === 'wheel'} />
+                    <MouseIcon wheel={cap.mouse === 'wheel' || cap.mouse === 'wheelClick'} />
                     {texts.mouse[cap.mouse]}
                   </span>
                 )}
@@ -41,15 +46,19 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
     return SHORTCUT_GROUPS.map((group) => ({
       id: group.id,
       label: s.groups[group.id],
-      items: group.items.map((item) => ({
-        id: item.id,
-        lead: renderCaps(item.keys),
-        title: s.items[item.id].title,
-        desc: s.items[item.id].desc,
-        demo: item.id,
-      })),
+      items: group.items.map((item) => {
+        const caps = keysFor(item, controls);
+        const desc = s.items[item.id].desc;
+        return {
+          id: item.id,
+          lead: caps.length > 0 ? renderCaps(caps) : <span className="sc-none">{s.unassigned}</span>,
+          title: s.items[item.id].title,
+          desc: typeof desc === 'function' ? desc(keys) : desc,
+          demo: item.id,
+        };
+      }),
     }));
-  }, [s, texts]);
+  }, [s, texts, controls]);
 
   if (!open) return null;
   return (

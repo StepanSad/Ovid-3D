@@ -125,22 +125,20 @@
   }
 }
 
+/* Картка книжки — той самий лінований аркуш: текст на лінії (20-й піксель кроку), розмір — за екраном (zoom).
+   vw під zoom множиться на масштаб (Chromium), тож ділимо назад. */
 .closet3d-panel {
   position: absolute;
   top: 50%;
   right: 7%;
   transform: translateY(-50%);
-  width: min(340px, 40vw);
+  width: min(340px, calc(40vw / var(--ui-scale, 1)));
+  zoom: var(--ui-scale, 1);
   z-index: 5;
   font-family: 'Literata', Georgia, 'Songti SC', serif;
   color: #2b241a;
   background:
-    repeating-linear-gradient(
-      transparent,
-      transparent 27px,
-      rgba(94, 118, 169, 0.28) 27px,
-      rgba(94, 118, 169, 0.28) 28px
-    ),
+    repeating-linear-gradient(to bottom, transparent 0 20px, rgba(94, 118, 169, 0.28) 20px 21px, transparent 21px 28px),
     linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
   border-radius: 10px;
   padding: 28px 30px 56px 40px;
@@ -178,7 +176,10 @@
   }
 }
 
+/* Друкарські підписи (Courier) у кроці сидять на 3 px вище за Literata — опускаємо на лінію */
 .closet3d-panel-heading {
+  position: relative;
+  top: 3px;
   font-family: 'American Typewriter', 'Courier New', monospace;
   font-size: 11px;
   letter-spacing: 0.18em;
@@ -190,6 +191,8 @@
 }
 
 .closet3d-panel-print {
+  position: relative;
+  top: 3px;
   font-family: 'American Typewriter', 'Courier New', monospace;
   font-size: 10.5px;
   letter-spacing: 0.18em;
@@ -205,7 +208,7 @@
 .closet3d-panel-row {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 12px;
   line-height: 28px;
 }
@@ -226,7 +229,10 @@
   color: #b4533c;
 }
 
+/* 22 px сидить на 3 px нижче — піднімаємо на лінію */
 .closet3d-panel h2 {
+  position: relative;
+  top: -3px;
   margin: 0;
   font-size: 22px;
   font-weight: 600;
@@ -276,6 +282,7 @@
 
 .closet3d-stamp-done {
   display: inline-block;
+  margin-top: 3px;
   font-size: 10px;
   line-height: 1;
   color: #b4533c;
@@ -365,7 +372,31 @@
   transition:
     color 0.2s,
     text-decoration-color 0.2s;
-  margin-top: 6px;
+  position: relative;
+  top: 3px;
+}
+
+/* «✎ Редагувати» (і «+ У посилку») — кнопки в крок під «Читати» */
+.closet3d-panel-minor {
+  display: flex;
+  gap: 8px;
+}
+
+.closet3d-edit-btn {
+  flex: 1;
+  height: 24px;
+  margin: 2px 0;
+  padding: 0 8px;
+  border: 1px solid rgba(43, 36, 26, 0.3);
+  border-radius: 6px;
+  background: #f6f4ed;
+  color: #2b241a;
+  font: 600 13px/1 'Literata', Georgia, serif;
+  cursor: pointer;
+}
+
+.closet3d-edit-btn:hover {
+  background: #ebe7dc;
 }
 
 .closet3d-remove-btn:hover {
@@ -390,17 +421,13 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: min(380px, calc(100vw - 32px));
+  width: min(380px, calc((100vw - 32px) / var(--ui-scale, 1)));
+  zoom: var(--ui-scale, 1);
   z-index: 6;
   font-family: 'Literata', Georgia, 'Songti SC', serif;
   color: #2b241a;
   background:
-    repeating-linear-gradient(
-      transparent,
-      transparent 27px,
-      rgba(94, 118, 169, 0.28) 27px,
-      rgba(94, 118, 169, 0.28) 28px
-    ),
+    repeating-linear-gradient(to bottom, transparent 0 20px, rgba(94, 118, 169, 0.28) 20px 21px, transparent 21px 28px),
     linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
   border-radius: 10px;
   padding: 28px 36px 56px 44px;
@@ -438,6 +465,8 @@
 }
 
 .closet3d-label-form-no {
+  position: relative;
+  top: 3px;
   font-family: 'American Typewriter', 'Courier New', monospace;
   font-size: 11px;
   letter-spacing: 0.18em;
@@ -449,12 +478,14 @@
 }
 
 .closet3d-label-form-no small {
-  font-size: inherit;
+  font: inherit;
   color: inherit;
   letter-spacing: inherit;
 }
 
 .closet3d-label-print {
+  position: relative;
+  top: 3px;
   font-family: 'American Typewriter', 'Courier New', monospace;
   font-size: 10.5px;
   letter-spacing: 0.18em;
@@ -467,7 +498,10 @@
   height: 28px;
 }
 
+/* 21 px сидить на 3 px нижче — піднімаємо на лінію */
 .closet3d-label-input {
+  position: relative;
+  top: -3px;
   display: block;
   width: 100%;
   box-sizing: border-box;
@@ -539,7 +573,7 @@
   padding: 0;
   border: 1.5px solid rgba(43, 36, 26, 0.5);
   border-radius: 6px;
-  background: none;
+  background: #f6f4ed;
   color: #2b241a;
   font-size: 14px;
   font-family: Georgia, 'Songti SC', serif;
@@ -548,7 +582,7 @@
 }
 
 .closet3d-label-cancel-btn:hover {
-  background: rgba(43, 36, 26, 0.06);
+  background: #ebe7dc;
 }
 
 .closet3d-label-cancel-btn:disabled {
@@ -986,31 +1020,217 @@
   line-height: 1;
 }
 
-.reading-dock-item kbd {
-  margin-left: auto;
-  padding-left: 18px;
-  font-family: inherit;
-  font-size: 11px;
-  opacity: 0.55;
+/* Інструменти нотаток у доку читання: маркер, підкреслення, закреслення, ручка, гумка і кольори */
+.reading-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(255, 244, 228, 0.15);
 }
 
-.reading-search {
-  position: absolute;
-  top: 70px;
-  left: 24px;
-  width: min(380px, calc(100vw - 48px));
-  max-height: calc(100% - 190px);
-  z-index: 10000;
+.reading-tool {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #f6efe2;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.reading-tool:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.reading-tool.active {
+  background: rgba(255, 244, 228, 0.92);
+  border-color: rgba(255, 244, 228, 0.92);
+  color: #2b241a;
+}
+
+.reading-tool:focus-visible,
+.reading-swatch:focus-visible {
+  outline: 2px solid #e0b25a;
+  outline-offset: 2px;
+}
+
+.reading-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 6px;
+}
+
+.reading-swatch {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 1px rgba(255, 244, 228, 0.25);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.reading-swatch:hover {
+  transform: scale(1.15);
+}
+
+.reading-swatch.active {
+  box-shadow:
+    0 0 0 2px rgba(26, 19, 15, 0.9),
+    0 0 0 3.5px #f6efe2;
+}
+
+/* Шухляда «Нотатки в книжці» — той самий лінований аркуш, що й пошук */
+.reading-notes {
+  width: min(400px, calc((100vw - 48px) / var(--ui-scale, 1)));
+}
+
+.notes-count {
+  margin-left: 8px;
+  font-family: 'Literata', Georgia, serif;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #7b6f5d;
+}
+
+.notes-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notes-export {
+  height: 24px;
+  padding: 0 10px;
+  background: #f6f4ed;
+  border: 1.5px solid rgba(43, 36, 26, 0.4);
+  border-radius: 6px;
+  font: 600 12px/1 'Literata', Georgia, serif;
+  color: #2b241a;
+  cursor: pointer;
+}
+
+.notes-export:hover {
+  background: #ebe7dc;
+}
+
+/* Фільтри — кожен ряд у крок (24 + 2 + 2) */
+.notes-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin-bottom: var(--rule);
+}
+
+.notes-chip {
+  height: 24px;
+  margin: 2px 0;
+  padding: 0 9px;
+  background: #fbfaf6;
+  border: 1px solid rgba(43, 36, 26, 0.2);
+  border-radius: 999px;
+  font: 12px/1 'Literata', Georgia, serif;
+  color: #3b3022;
+  cursor: pointer;
+}
+
+.notes-chip b {
+  margin-left: 2px;
+  font-weight: 700;
+  color: #7b6f5d;
+}
+
+.notes-chip.active {
+  background: #2b241a;
+  border-color: #2b241a;
+  color: #f6f4ed;
+}
+
+.notes-chip.active b {
+  color: #e6d9bd;
+}
+
+/* Розділ — рядок над своїми позначками; між розділами — порожній рядок. Cinzel 11 px сидить на 1 px вище:
+   опускаємо текст відступом (а не position), щоб точка прокрутки лишилась на межі кроку */
+.notes-chapter {
+  flex-shrink: 0;
+  margin: var(--rule) 8px -1px;
+  padding-top: 1px;
+  font-family: 'Cinzel', 'Literata', Georgia, serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #7b6f5d;
+  user-select: none;
+  scroll-snap-align: start;
+}
+
+.notes-chapter:first-child {
+  margin-top: 0;
+}
+
+.notes-item {
+  gap: 10px;
+}
+
+.notes-icon {
+  flex-shrink: 0;
+  display: flex;
+  margin-top: 6px;
+  color: #5b4f3d;
+}
+
+.notes-body {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 20px 18px 16px 28px;
+}
+
+.notes-quote {
+  overflow-wrap: anywhere;
+}
+
+.notes-quote--ink {
+  font-style: italic;
+  color: rgba(43, 36, 26, 0.6);
+}
+
+.notes-text {
+  font-style: italic;
+  font-size: 13.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Картка нотатки на полях: аркуш над доком. На лінійці; поле нотатки — свій лінований листок, що прокручується разом
+   із текстом. Відступ від доку й ширина діляться на масштаб, бо zoom множить і їх. */
+.note-card {
+  --rule: 28px;
+  position: absolute;
+  left: 50%;
+  bottom: calc(112px / var(--ui-scale, 1));
+  transform: translateX(-50%);
+  width: min(440px, calc((100vw - 48px) / var(--ui-scale, 1)));
+  zoom: var(--ui-scale, 1);
+  box-sizing: border-box;
+  z-index: 10001;
+  padding: 16px 18px 12px 28px;
+  /* лінійка: плитка в крок, лінія на 20-му пікселі; відступ згори 16 px — і лінії зсунуті на 16 */
   background:
-    repeating-linear-gradient(
-      transparent,
-      transparent 27px,
-      rgba(94, 118, 169, 0.22) 27px,
-      rgba(94, 118, 169, 0.22) 28px
-    ),
+    linear-gradient(to bottom, transparent 20px, rgba(94, 118, 169, 0.24) 20px 21px, transparent 21px) 0 16px / 100% var(--rule) repeat-y,
     linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
   border-radius: 12px;
   box-shadow:
@@ -1019,8 +1239,198 @@
     0 4px 16px rgba(0, 0, 0, 0.4);
   color: #2b241a;
   font-family: 'Literata', Georgia, serif;
+  font-size: 14px;
+  line-height: var(--rule);
+  pointer-events: auto;
+  animation: reading-dock-in 0.25s ease backwards;
+}
+
+/* Закрита картка зникає туди ж, звідки з'явилась (usePresence тримає її ще 0.22 с) */
+.note-card.closing {
+  pointer-events: none;
+  animation: note-card-out 0.2s ease-in forwards;
+}
+
+@keyframes note-card-out {
+  from {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+}
+
+.note-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 14px;
+  border-left: 1.5px solid rgba(196, 90, 66, 0.45);
+}
+
+.note-card-quote {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--note-color, #2e7d4f);
+  font-size: 13.5px;
+  font-style: italic;
+  color: #4a3f2e;
+}
+
+/* Чотири рядки; лінії поля прокручуються разом із текстом (local), тож написане завжди на лінії */
+.note-card-text {
+  display: block;
+  width: 100%;
+  height: calc(4 * var(--rule));
+  margin: 0;
+  padding: 0 10px;
+  box-sizing: border-box;
+  resize: none;
+  background:
+    linear-gradient(to bottom, transparent 20px, rgba(94, 118, 169, 0.3) 20px 21px, transparent 21px) 0 0 / 100% var(--rule) repeat-y local,
+    #fbfaf5;
+  border: none;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(43, 36, 26, 0.18);
+  font: italic 15px/var(--rule) 'Literata', Georgia, serif;
+  color: var(--note-color, #2e7d4f);
+  outline: none;
+  scrollbar-width: thin;
+}
+
+.note-card-text:focus {
+  box-shadow:
+    inset 0 0 0 1px rgba(196, 90, 66, 0.7),
+    0 0 0 3px rgba(196, 90, 66, 0.15);
+}
+
+/* Кнопки й підказка — кожен ряд у крок */
+.note-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+
+.note-card-btn {
+  height: 24px;
+  margin: 2px 0;
+  padding: 0 14px;
+  background: #f6f4ed;
+  border: 1.5px solid rgba(43, 36, 26, 0.45);
+  border-radius: 6px;
+  font: 600 12.5px/1 'Literata', Georgia, serif;
+  color: #2b241a;
+  cursor: pointer;
+}
+
+.note-card-btn:hover {
+  background: #ebe7dc;
+}
+
+.note-card-btn--primary {
+  background: #2b241a;
+  border-color: #2b241a;
+  color: #f6f4ed;
+}
+
+.note-card-btn--primary:hover {
+  background: #3d3423;
+}
+
+.note-card-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.note-card-hint {
+  position: relative;
+  top: 1px;
+  margin-left: auto;
+  font-size: 11.5px;
+  font-style: italic;
+  line-height: var(--rule);
+  color: rgba(43, 36, 26, 0.55);
+}
+
+/* «≈ 12 хв до кінця розділу» поруч із «⋮» — як підказка в доку полиці */
+.reading-dock-time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+
+.reading-dock-item kbd {
+  margin-left: auto;
+  padding-left: 18px;
+  font-family: inherit;
+  font-size: 11px;
+  opacity: 0.55;
+}
+
+/* Шухляди читання (пошук, «Нотатки в книжці») — лінований аркуш: рядок тексту — крок, перелік гортається рядками
+   (scroll-snap), висота — ціла кількість кроків (--ui-drawer-rows). Положення й ширина діляться на масштаб, бо zoom
+   множить і їх; стіл міряє шухляду через screenRect (src/uiScale.ts). */
+.reading-search {
+  --rule: 28px;
+  position: absolute;
+  top: calc(70px / var(--ui-scale, 1));
+  left: calc(24px / var(--ui-scale, 1));
+  width: min(380px, calc((100vw - 48px) / var(--ui-scale, 1)));
+  max-height: calc(var(--ui-drawer-rows, 18) * var(--rule));
+  zoom: var(--ui-scale, 1);
+  box-sizing: border-box;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px 12px 28px;
+  /* лінійка: плитка в крок, лінія на 20-му пікселі; відступ згори 16 px — і лінії зсунуті на 16 */
+  background:
+    linear-gradient(to bottom, transparent 20px, rgba(94, 118, 169, 0.24) 20px 21px, transparent 21px) 0 16px / 100% var(--rule) repeat-y,
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  border-radius: 12px;
+  box-shadow:
+    0 1px 0 #cfc8b8 inset,
+    0 24px 60px rgba(0, 0, 0, 0.65),
+    0 4px 16px rgba(0, 0, 0, 0.4);
+  color: #2b241a;
+  font-family: 'Literata', Georgia, serif;
+  font-size: 14px;
+  line-height: var(--rule);
   pointer-events: auto;
   animation: reading-toc-slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.reading-search > * {
+  flex-shrink: 0;
+}
+
+/* Закрита шухляда від'їжджає вбік і тане — дзеркально до появи; під шухлядою, що саме відкривається */
+.reading-search.closing {
+  z-index: 9999;
+  pointer-events: none;
+  animation: reading-panel-out 0.2s ease-in forwards;
+}
+
+@keyframes reading-panel-out {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-24px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reading-search.closing,
+  .note-card.closing {
+    animation-duration: 1ms;
+  }
 }
 
 .reading-search::before {
@@ -1036,13 +1446,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(43, 36, 26, 0.15);
+  height: var(--rule);
   user-select: none;
 }
 
+/* Cinzel у кроці сидить вище за Literata — опускаємо на лінію */
 .reading-search-title {
+  position: relative;
+  top: 1px;
   font-family: 'Cinzel', 'Literata', Georgia, serif;
   font-size: 13px;
   letter-spacing: 0.18em;
@@ -1052,34 +1463,39 @@
 }
 
 .reading-search-close {
+  height: var(--rule);
+  padding: 0 4px;
   background: none;
   border: none;
   color: rgba(43, 36, 26, 0.5);
   font-size: 22px;
-  line-height: 1;
+  line-height: var(--rule);
   cursor: pointer;
-  padding: 4px;
 }
 
 .reading-search-close:hover {
   color: #1a140d;
 }
 
+/* Поле пошуку пишеться просто на лінію — її лише підведено, як рядок бланка */
 .reading-search-input {
+  display: block;
   width: 100%;
+  height: var(--rule);
+  margin: 0;
+  padding: 0 2px;
   box-sizing: border-box;
-  padding: 8px 10px;
-  background: rgba(255, 255, 255, 0.6);
-  border: 1px solid rgba(43, 36, 26, 0.22);
-  border-radius: 8px;
-  font: 15px 'Literata', Georgia, serif;
+  background: linear-gradient(to bottom, transparent 20px, rgba(43, 36, 26, 0.55) 20px 21.5px, transparent 21.5px);
+  border: none;
+  border-radius: 0;
+  font: 15px/var(--rule) 'Literata', Georgia, serif;
   color: #2b241a;
+  caret-color: #b4533c;
   outline: none;
 }
 
 .reading-search-input:focus {
-  border-color: rgba(196, 90, 66, 0.7);
-  box-shadow: 0 0 0 3px rgba(196, 90, 66, 0.15);
+  background: linear-gradient(to bottom, transparent 20px, #b4533c 20px 21.5px, transparent 21.5px);
 }
 
 .reading-search-input::placeholder {
@@ -1087,39 +1503,44 @@
 }
 
 .reading-search-status {
-  margin: 10px 2px 6px;
+  position: relative;
+  top: 1px;
+  margin: 0 2px;
   font-size: 12px;
   font-style: italic;
   color: rgba(43, 36, 26, 0.62);
   user-select: none;
 }
 
-.reading-search-list {
+.reading-search > .reading-search-list {
   min-height: 0;
+  flex-shrink: 1;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
   margin-right: -8px;
   padding-right: 6px;
+  scroll-snap-type: y mandatory;
   scrollbar-width: thin;
   scrollbar-color: rgba(43, 36, 26, 0.25) transparent;
 }
 
 .reading-search-item {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 12px;
   width: 100%;
-  padding: 6px 8px;
+  flex-shrink: 0;
+  padding: 0 8px;
   border: none;
   border-radius: 6px;
   background: none;
   text-align: left;
   cursor: pointer;
   color: #2b241a;
-  font: 13.5px/1.4 'Literata', Georgia, serif;
+  font: 13.5px/var(--rule) 'Literata', Georgia, serif;
   transition: background 0.15s ease;
+  scroll-snap-align: start;
 }
 
 .reading-search-item:hover {
@@ -1143,20 +1564,26 @@
 }
 
 .reading-search-page {
+  position: relative;
+  top: 2px;
   flex-shrink: 0;
   min-width: 26px;
   text-align: right;
   font-family: 'Cinzel', Georgia, serif;
   font-size: 12px;
   font-weight: 600;
+  line-height: var(--rule);
   color: #7b6f5d;
   font-variant-numeric: tabular-nums;
 }
 
 .reading-search-more {
-  padding: 8px 8px 2px;
+  flex-shrink: 0;
+  margin-bottom: -1px;
+  padding: 1px 8px 0;
   font-size: 12px;
   font-style: italic;
   color: rgba(43, 36, 26, 0.55);
   user-select: none;
+  scroll-snap-align: start;
 }

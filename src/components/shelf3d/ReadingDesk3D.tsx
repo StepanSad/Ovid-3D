@@ -11,8 +11,27 @@ import { CONTACT_SHADOW_OPACITY, getContactShadowTexture } from './contactShadow
 import { PageCurlShader } from './PageCurlShader';
 import { CURL_R0, SETTLE_TO, animatedCorner, curlRadiusAt, lerp, restReach, settleAt } from './pageFlipSettle';
 import type { PageHighlight } from './bookSearch';
+import type { Bookmark } from './bookmarks';
+import { BookmarkTabs3D } from './BookmarkTabs3D';
+import { assignTexture } from './canvasTexture';
+import { approach, lookOffset } from './lookAround';
+import { ZOOM_EASE, wheelZoomTarget } from './wheelZoom';
+import { getControls, isAction, releasesBinding } from '../../controls/controls';
+import { screenRect } from '../../uiScale';
+import type { AnnotationTool, PageInk, TextPos } from './annotations';
+import {
+  MARK_FADE_S,
+  fadeOpacity,
+  hasSearchMarks,
+  spreadTransition,
+  withoutSearchMarks,
+  type ShownSpread,
+  type SpreadTransition,
+} from './pageFade';
 import {
   useBookPages,
+  pageNoteAt,
+  pageTextPosAt,
   getRenderedPageCanvas,
   getRenderedTocCanvas,
   getTocPageInfo,
@@ -20,6 +39,8 @@ import {
   PAGE_FRAME,
   TOC_LAYOUT,
 } from './useBookPages';
+
+const NO_BOOKMARKS: Bookmark[] = [];
 
 export interface ReadingDesk3DProps {
   active: boolean;
@@ -38,6 +59,62 @@ export interface ReadingDesk3DProps {
   searchJumpRef?: React.MutableRefObject<((pageIndex: number) => void) | null>;
   /** Панель ліворуч поверх сцени (пошук): книжка плавно відсувається праворуч, щоб панель її не закривала */
   obstacleRef?: React.RefObject<HTMLElement | null>;
+  /** Закладки-язички на зрізі книжки */
+  bookmarks?: Bookmark[];
+  /** Інструмент нотаток: поки він увімкнений, перетягування по сторінці не гортає її, а позначає */
+  tool?: AnnotationTool | null;
+  /** Колір ручки (живий штрих, поки ведуть) і її товщина в логічних пікселях сторінки */
+  penColor?: string;
+  penWidth?: number;
+  /** Штрихи ручки: індекс сторінки → штрихи на ній */
+  ink?: Map<number, PageInk[]> | null;
+  /** Маркер / підкреслення / закреслення: тягнуть від anchor до focus; done — відпустили */
+  onTextDrag?: (anchor: TextPos, focus: TextPos, done: boolean) => void;
+  /** Ручка: готовий штрих на сторінці (точки в частках сторінки) */
+  onInkStroke?: (page: number, points: number[]) => void;
+  /**
+   * Гумка: точка на сторінці (частки) і текст під нею, якщо є; stroke — номер проходу гумки (від натиску до
+   * відпускання); noteId — нотатка на полях під гумкою
+   */
+  onErase?: (page: number, pos: TextPos | null, x: number, y: number, stroke: number, noteId: string | null) => void;
+  /** Клік по нотатці на полях (інструмент вимкнений) — відкрити її */
+  onOpenNote?: (id: string) => void;
+  /** Клік по тексту без інструмента: true — там була нотатка й її відкрито (сторінку тоді не гортаємо) */
+  onNoteAt?: (pos: TextPos) => boolean;
+  /** Виділення саме тягнуть мишею: зміни позначок без плавного переходу, щоб не відставали від курсора */
+  marksLive?: boolean;
+}
+
+const TOOL_CURSOR: Record<AnnotationTool, string> = {
+  highlight: 'text',
+  underline: 'text',
+  strike: 'text',
+  note: 'text',
+  pen: 'crosshair',
+  eraser: 'cell',
+};
+
+/** Стрічка завширшки width крізь точки (локальні координати книжки) — живий штрих ручки */
+function strokeRibbon(geo: THREE.BufferGeometry, pts: number[], halfWidth: number, z: number) {
+  const n = pts.length / 2;
+  const pos = new Float32Array(Math.max(n, 2) * 2 * 3);
+  const index: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 1);
+    const b = Math.min(n - 1, i + 1);
+    let dx = pts[b * 2] - pts[a * 2];
+    let dy = pts[b * 2 + 1] - pts[a * 2 + 1];
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len;
+    dy /= len;
+    const nx = -dy * halfWidth;
+    const ny = dx * halfWidth;
+    pos.set([pts[i * 2] + nx, pts[i * 2 + 1] + ny, z, pts[i * 2] - nx, pts[i * 2 + 1] - ny, z], i * 6);
+    if (i < n - 1) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(index);
+  geo.computeBoundingSphere();
 }
 
 // Ширина сторінки виводиться зі співвідношення полотна (PAGE_FRAME), щоб текст ніколи не розтягувався.
@@ -45,6 +122,8 @@ const PAGE_HEIGHT = 1.75;
 const PAGE_WIDTH = PAGE_HEIGHT * (PAGE_FRAME.canvasWidth / PAGE_FRAME.canvasHeight);
 /** Нахил розкритої книги до камери (радіани). Більший нахил краще показує торець блоку сторінок. */
 const BOOK_TILT = -0.4;
+/** Скільки триває переворот підпису стрічки «ЗМІСТ» ↔ «↩ НАЗАД» (с) */
+const RIBBON_FLIP_S = 0.3;
 /** Висота поверхні столу (світ): нижній край палітурки найтовстішого боку (≈ −2.33) ледь торкається столу */
 const DESK_TOP_Y = -2.34;
 /** Висота розкритої книги у спокої (світ) */
@@ -83,12 +162,6 @@ function easeOutCubic(t: number): number {
 }
 
 /** Підставляє полотно в текстуру лише якщо воно інше: повторне підвантаження великого полотна коштує десятки мілісекунд */
-function assignTexture(tex: THREE.Texture, canvas: HTMLCanvasElement) {
-  if (tex.image === canvas) return;
-  tex.image = canvas;
-  tex.needsUpdate = true;
-}
-
 function makeRibbonCanvas(text: string, isBackMode: boolean): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -125,6 +198,17 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
   highlights,
   searchJumpRef,
   obstacleRef,
+  bookmarks,
+  tool,
+  penColor = '#2a5db0',
+  penWidth = 3,
+  ink,
+  onTextDrag,
+  onInkStroke,
+  onErase,
+  onOpenNote,
+  onNoteAt,
+  marksLive,
 }) => {
   const { t } = useI18n();
   const desk = getShelfTheme(themeId ?? loadShelfThemePref()).desk;
@@ -171,6 +255,13 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
   const ribbonMeshRef = useRef<THREE.Mesh>(null);
 
   const zoomFactorRef = useRef(0.0);
+  /** Куди наближає коліщатко; кадр плавно підтягує zoomFactorRef до цілі (wheelZoom.ts) */
+  const zoomTargetRef = useRef(0.0);
+  /**
+   * Огляд книжки (lookAround.ts): held — тримають клавішу огляду (режим «утримувати»), toggled — увімкнено клавішею
+   * в режимі «перемикати» чи кліком колесом; x, y — куди зараз дивиться камера (згладжений вказівник, −1…1)
+   */
+  const lookRef = useRef({ held: false, toggled: false, x: 0, y: 0 });
 
   // Сторінка, з якої пішли до збігу пошуку: поки вона є, стрічка веде назад до неї
   const [returnTo, setReturnTo] = useState<number | null>(null);
@@ -187,6 +278,30 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
   const highlightsRef = useRef(highlights ?? null);
   highlightsRef.current = highlights ?? null;
   const marksOn = (pageIndex: number) => highlightsRef.current?.get(pageIndex);
+  const inkRef = useRef(ink ?? null);
+  inkRef.current = ink ?? null;
+  const inkOn = (pageIndex: number) => inkRef.current?.get(pageIndex);
+
+  // Інструменти нотаток: останні значення — в ref-ах, бо обробники вікна живуть довше за рендер
+  const toolRef = useRef<AnnotationTool | null>(tool ?? null);
+  toolRef.current = tool ?? null;
+  const toolHandlersRef = useRef({ onTextDrag, onInkStroke, onErase, onOpenNote, onNoteAt });
+  toolHandlersRef.current = { onTextDrag, onInkStroke, onErase, onOpenNote, onNoteAt };
+  type ToolDrag =
+    | { kind: 'text'; anchor: TextPos; focus: TextPos; last: string }
+    | { kind: 'pen'; page: number; isLeft: boolean; points: number[] }
+    | { kind: 'eraser'; stroke: number };
+  const toolDragRef = useRef<ToolDrag | null>(null);
+  const eraseStrokeRef = useRef(0);
+  const strokeMeshRef = useRef<THREE.Mesh>(null);
+  const strokeGeo = useMemo(() => new THREE.BufferGeometry(), []);
+  useEffect(() => () => strokeGeo.dispose(), [strokeGeo]);
+  const strokeMat = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: penColor, side: THREE.DoubleSide, toneMapped: false }),
+    [penColor]
+  );
+  useEffect(() => () => strokeMat.dispose(), [strokeMat]);
+  const strokeHideTimer = useRef<number | undefined>(undefined);
 
   const ribbonBack = isViewingToc || returnTo != null;
   const ribbonLabel = ribbonBack
@@ -200,7 +315,41 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
     return tex;
   }, [ribbonLabel, ribbonBack]);
 
-  useEffect(() => () => ribbonTexture.dispose(), [ribbonTexture]);
+  // Підпис стрічки («ЗМІСТ» ↔ «↩ НАЗАД») міняється переворотом: стрічка стискається ребром до нас, підпис
+  // міняється, і вона розгортається з новим
+  const [shownRibbonTex, setShownRibbonTex] = useState(ribbonTexture);
+  const ribbonTexRef = useRef(ribbonTexture);
+  ribbonTexRef.current = ribbonTexture;
+  const ribbonFlip = useRef<{ t: number; swapped: boolean } | null>(null);
+  useEffect(() => {
+    if (ribbonTexture === shownRibbonTex) return;
+    const f = ribbonFlip.current;
+    // ще не перевернулась — новий підпис підхопить на півдорозі; уже розгортається — згортається назад з тієї ж
+    // ширини (|cos| симетричний), без стрибка
+    if (!f) ribbonFlip.current = { t: 0, swapped: false };
+    else if (f.swapped) ribbonFlip.current = { t: 1 - f.t, swapped: false };
+  }, [ribbonTexture, shownRibbonTex]);
+  useEffect(() => () => shownRibbonTex.dispose(), [shownRibbonTex]);
+  useFrame((_, delta) => {
+    const f = ribbonFlip.current;
+    if (!f) return;
+    const mesh = ribbonMeshRef.current;
+    if (!mesh) {
+      ribbonFlip.current = null;
+      setShownRibbonTex(ribbonTexRef.current);
+      return;
+    }
+    f.t = Math.min(1, f.t + Math.min(delta, 0.1) / RIBBON_FLIP_S);
+    if (!f.swapped && f.t >= 0.5) {
+      f.swapped = true;
+      setShownRibbonTex(ribbonTexRef.current);
+    }
+    mesh.scale.y = Math.max(0.04, Math.abs(Math.cos(f.t * Math.PI)));
+    if (f.t >= 1) {
+      ribbonFlip.current = null;
+      mesh.scale.y = 1;
+    }
+  });
 
   useEffect(() => {
     if (!controls) return;
@@ -212,19 +361,89 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
   }, [active, controls]);
 
   useEffect(() => {
+    // Коліщатко лише рухає ціль, пропорційно прокрутці; камера пливе до неї в кадрі (див. useFrame нижче)
     const onWheel = (e: WheelEvent) => {
       if (!active) return;
-      if (Math.abs(e.deltaY) < 8) return;
       e.preventDefault();
-
-      const delta = e.deltaY > 0 ? -0.15 : 0.15;
-      zoomFactorRef.current = THREE.MathUtils.clamp(zoomFactorRef.current + delta, 0.0, 1.0);
+      zoomTargetRef.current = wheelZoomTarget(zoomTargetRef.current, e.deltaY, e.deltaMode);
     };
 
     const dom = gl.domElement;
     dom.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       dom.removeEventListener('wheel', onWheel);
+    };
+  }, [active, gl]);
+
+  // Огляд (клавіша й режим — у налаштуваннях керування; типово тримають Shift): поки тримають клавішу — чи після її
+  // натискання в режимі «перемикати», чи після кліку колесом (ще клік, ще раз клавіша чи Esc — вимкнути) — камера йде
+  // за мишею. Клік колесом не гортає сторінку й не вмикає автопрокрутку Chromium; курсор-хрестик показує, що камера
+  // зараз іде за мишею.
+  useEffect(() => {
+    if (!active) return;
+    const dom = gl.domElement;
+    const look = lookRef.current;
+    const sync = () => {
+      dom.style.cursor = look.held || look.toggled ? 'all-scroll' : '';
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      const controls = getControls();
+      if (!isAction(e, 'lookAround', controls)) return;
+      if (controls.lookMode === 'toggle') {
+        if (e.repeat) return;
+        look.toggled = !look.toggled;
+      } else {
+        if (look.held) return;
+        look.held = true;
+      }
+      sync();
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (!look.held) return;
+      if (!getControls().bindings.lookAround.some((b) => releasesBinding(e, b))) return;
+      look.held = false;
+      sync();
+    };
+    // Клавішу відпустили в іншому вікні — keyup сюди не дійде
+    const onBlur = () => {
+      look.held = false;
+      sync();
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 1) return;
+      e.preventDefault();
+      if (!getControls().lookWheel) return;
+      look.toggled = !look.toggled;
+      sync();
+    };
+    const onAuxClick = (e: MouseEvent) => {
+      if (e.button === 1) e.preventDefault();
+    };
+    // Esc спершу вимикає ввімкнений колесом огляд, а книжку закриває наступний Esc. Ловимо у фазі захоплення й
+    // зупиняємо: книжку закривають і стіл, і полиця (обидва слухають Esc на window).
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !look.toggled) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      look.toggled = false;
+      sync();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('keydown', onEscape, true);
+    dom.addEventListener('mousedown', onMouseDown);
+    dom.addEventListener('auxclick', onAuxClick);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('keydown', onEscape, true);
+      dom.removeEventListener('mousedown', onMouseDown);
+      dom.removeEventListener('auxclick', onAuxClick);
+      look.held = false;
+      look.toggled = false;
+      dom.style.cursor = '';
     };
   }, [active, gl]);
 
@@ -265,10 +484,65 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
   const rightTexture = useMemo(() => new THREE.CanvasTexture(document.createElement('canvas')), []);
   const leafFrontTexture = useMemo(() => new THREE.CanvasTexture(document.createElement('canvas')), []);
   const leafBackTexture = useMemo(() => new THREE.CanvasTexture(document.createElement('canvas')), []);
+  // Попередня версія сторінки, що тане над новою (див. pageFade.ts)
+  const leftFadeTexture = useMemo(() => new THREE.CanvasTexture(document.createElement('canvas')), []);
+  const rightFadeTexture = useMemo(() => new THREE.CanvasTexture(document.createElement('canvas')), []);
+  const leftFadeRef = useRef<THREE.Mesh>(null);
+  const rightFadeRef = useRef<THREE.Mesh>(null);
+  const fadeState = useRef({ left: { t: 1, active: false }, right: { t: 1, active: false } });
+  /** Що зараз показано на нерухомому розвороті — від цього залежить, чи плавно переходити до нового */
+  const shownSpreadRef = useRef<ShownSpread | null>(null);
+  const marksLiveRef = useRef(!!marksLive);
+  marksLiveRef.current = !!marksLive;
+
+  /** Стара версія сторінки ляже поверх нової й розтане; keepRunning — якщо вже тане старіша, нехай тане далі */
+  const startFade = useCallback(
+    (side: 'left' | 'right', from: HTMLCanvasElement, keepRunning: boolean) => {
+      const f = fadeState.current[side];
+      if (keepRunning && f.active) return;
+      assignTexture(side === 'left' ? leftFadeTexture : rightFadeTexture, from);
+      f.t = 0;
+      f.active = true;
+      const mesh = (side === 'left' ? leftFadeRef : rightFadeRef).current;
+      if (mesh) {
+        mesh.visible = true;
+        (mesh.material as THREE.MeshBasicMaterial).opacity = 1;
+      }
+    },
+    [leftFadeTexture, rightFadeTexture]
+  );
+
+  const stopFades = useCallback(() => {
+    for (const side of ['left', 'right'] as const) {
+      fadeState.current[side].active = false;
+      const mesh = (side === 'left' ? leftFadeRef : rightFadeRef).current;
+      if (mesh) mesh.visible = false;
+    }
+  }, []);
+
+  useFrame((_, delta) => {
+    for (const side of ['left', 'right'] as const) {
+      const f = fadeState.current[side];
+      if (!f.active) continue;
+      const mesh = (side === 'left' ? leftFadeRef : rightFadeRef).current;
+      // перегортають — переходи вже ні до чого
+      if (animRef.current.flipping) {
+        f.active = false;
+        if (mesh) mesh.visible = false;
+        continue;
+      }
+      f.t = Math.min(1, f.t + Math.min(delta, 0.1) / MARK_FADE_S);
+      if (mesh) (mesh.material as THREE.MeshBasicMaterial).opacity = fadeOpacity(f.t);
+      if (f.t >= 1) {
+        f.active = false;
+        if (mesh) mesh.visible = false;
+      }
+    }
+  });
 
   useEffect(() => {
     const maxAniso = gl.capabilities.getMaxAnisotropy();
-    [leftTexture, rightTexture, leafFrontTexture, leafBackTexture].forEach((tex) => {
+    [leftTexture, rightTexture, leafFrontTexture, leafBackTexture, leftFadeTexture, rightFadeTexture].forEach((tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.ClampToEdgeWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -284,12 +558,16 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
       rightTexture.dispose();
       leafFrontTexture.dispose();
       leafBackTexture.dispose();
+      leftFadeTexture.dispose();
+      rightFadeTexture.dispose();
     };
-  }, [leftTexture, rightTexture, leafFrontTexture, leafBackTexture, gl]);
+  }, [leftTexture, rightTexture, leafFrontTexture, leafBackTexture, leftFadeTexture, rightFadeTexture, gl]);
 
   const updateStaticSpread = useCallback(
-    (spreadLeft: number, isTocMode = isViewingTocRef.current, hoveredRow = hoveredTocRow) => {
+    (spreadLeft: number, isTocMode = isViewingTocRef.current, hoveredRow = hoveredTocRow, transition: SpreadTransition = 'none') => {
       if (isTocMode) {
+        stopFades();
+        shownSpreadRef.current = { book: bookRecord?.uuid, spread: spreadLeft, toc: true };
         const leftPageNum = spreadLeft + 1;
         const rightPageNum = spreadLeft + 2;
 
@@ -310,19 +588,50 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
             const currentTotal = totalPagesRef.current;
             const curPages = pagesRef.current;
             const title = bookRecord?.title || '';
-            assignTexture(leftTexture, getRenderedPageCanvas(curPages[spreadLeft], spreadLeft + 1, title, true, currentTotal, undefined, marksOn(spreadLeft)));
-            assignTexture(rightTexture, getRenderedPageCanvas(curPages[spreadLeft + 1], spreadLeft + 2, title, false, currentTotal, undefined, marksOn(spreadLeft + 1)));
+            assignTexture(leftTexture, getRenderedPageCanvas(curPages[spreadLeft], spreadLeft + 1, title, true, currentTotal, undefined, marksOn(spreadLeft), inkOn(spreadLeft)));
+            assignTexture(rightTexture, getRenderedPageCanvas(curPages[spreadLeft + 1], spreadLeft + 2, title, false, currentTotal, undefined, marksOn(spreadLeft + 1), inkOn(spreadLeft + 1)));
           }
         };
 
-        const lCanvas = getRenderedPageCanvas(currentPages[spreadLeft], spreadLeft + 1, bookRecord?.title || '', true, total, onImgReady, marksOn(spreadLeft));
-        assignTexture(leftTexture, lCanvas);
+        const title = bookRecord?.title || '';
+        const lCanvas = getRenderedPageCanvas(currentPages[spreadLeft], spreadLeft + 1, title, true, total, onImgReady, marksOn(spreadLeft), inkOn(spreadLeft));
+        const rCanvas = getRenderedPageCanvas(currentPages[spreadLeft + 1], spreadLeft + 2, title, false, total, onImgReady, marksOn(spreadLeft + 1), inkOn(spreadLeft + 1));
 
-        const rCanvas = getRenderedPageCanvas(currentPages[spreadLeft + 1], spreadLeft + 2, bookRecord?.title || '', false, total, onImgReady, marksOn(spreadLeft + 1));
+        if (transition === 'none') stopFades();
+        else {
+          const sides = [
+            { side: 'left' as const, tex: leftTexture, canvas: lCanvas, index: spreadLeft, isLeft: true },
+            { side: 'right' as const, tex: rightTexture, canvas: rCanvas, index: spreadLeft + 1, isLeft: false },
+          ];
+          for (const s of sides) {
+            if (transition === 'crossfade') {
+              // лише сторінка на сторінку того самого розміру (не порожнє початкове полотно, не інший масштаб)
+              const old = s.tex.image as HTMLCanvasElement | undefined;
+              if (old && old !== s.canvas && old.width === s.canvas.width && old.height === s.canvas.height) {
+                startFade(s.side, old, true);
+              }
+            } else if (hasSearchMarks(marksOn(s.index))) {
+              // перескочили сюди: знайдене пошуком проступає маркером — тане версія без нього
+              const plain = getRenderedPageCanvas(
+                currentPages[s.index],
+                s.index + 1,
+                title,
+                s.isLeft,
+                total,
+                undefined,
+                withoutSearchMarks(marksOn(s.index)),
+                inkOn(s.index)
+              );
+              startFade(s.side, plain, false);
+            }
+          }
+        }
+        assignTexture(leftTexture, lCanvas);
         assignTexture(rightTexture, rCanvas);
+        shownSpreadRef.current = { book: bookRecord?.uuid, spread: spreadLeft, toc: false };
       }
     },
-    [toc, bookRecord?.title, leftTexture, rightTexture, t.reader?.contents, hoveredTocRow]
+    [toc, bookRecord?.title, bookRecord?.uuid, leftTexture, rightTexture, t.reader?.contents, hoveredTocRow, startFade, stopFades]
   );
 
   useEffect(() => {
@@ -330,10 +639,29 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
       if (isViewingToc) {
         updateStaticSpread(tocSpread, true, hoveredTocRow);
       } else {
-        updateStaticSpread(currentPage, false, null);
+        const transition = spreadTransition(
+          shownSpreadRef.current,
+          { book: bookRecord?.uuid, spread: currentPage, toc: false },
+          marksLiveRef.current
+        );
+        updateStaticSpread(currentPage, false, null, transition);
       }
     }
-  }, [currentPage, tocSpread, isViewingToc, updateStaticSpread, pages, totalEstimatedPages, toc, hoveredTocRow, highlights]);
+  }, [currentPage, tocSpread, isViewingToc, updateStaticSpread, pages, totalEstimatedPages, toc, hoveredTocRow, highlights, ink, bookRecord?.uuid]);
+
+  // Готовий штрих уже на папері: живий ховаємо, коли той проступить (перехід сторінки), — без проміжку між ними
+  useEffect(() => {
+    if (toolDragRef.current?.kind === 'pen') return;
+    window.clearTimeout(strokeHideTimer.current);
+    strokeHideTimer.current = window.setTimeout(() => {
+      if (strokeMeshRef.current) strokeMeshRef.current.visible = false;
+    }, MARK_FADE_S * 1000 + 60);
+  }, [ink]);
+
+  // Інструмент вимкнули — звичайний курсор
+  useEffect(() => {
+    if (!tool) document.body.style.cursor = '';
+  }, [tool]);
 
   useEffect(() => {
     return () => {
@@ -503,25 +831,25 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
         if (startFrom + 2 >= totalEstimatedPages) return false;
 
         const title = bookRecord?.title || '';
-        const frontCanvas = getRenderedPageCanvas(currentPages[startFrom + 1], startFrom + 2, title, false, total, undefined, marksOn(startFrom + 1));
+        const frontCanvas = getRenderedPageCanvas(currentPages[startFrom + 1], startFrom + 2, title, false, total, undefined, marksOn(startFrom + 1), inkOn(startFrom + 1));
         assignTexture(leafFrontTexture, frontCanvas);
 
-        const backCanvas = getRenderedPageCanvas(currentPages[startFrom + 2], startFrom + 3, title, true, total, undefined, marksOn(startFrom + 2));
+        const backCanvas = getRenderedPageCanvas(currentPages[startFrom + 2], startFrom + 3, title, true, total, undefined, marksOn(startFrom + 2), inkOn(startFrom + 2));
         assignTexture(leafBackTexture, backCanvas);
 
-        const nextRightCanvas = getRenderedPageCanvas(currentPages[startFrom + 3], startFrom + 4, title, false, total, undefined, marksOn(startFrom + 3));
+        const nextRightCanvas = getRenderedPageCanvas(currentPages[startFrom + 3], startFrom + 4, title, false, total, undefined, marksOn(startFrom + 3), inkOn(startFrom + 3));
         assignTexture(rightTexture, nextRightCanvas);
       } else {
         if (startFrom <= 0) return false;
 
         const title = bookRecord?.title || '';
-        const frontCanvas = getRenderedPageCanvas(currentPages[startFrom], startFrom + 1, title, true, total, undefined, marksOn(startFrom));
+        const frontCanvas = getRenderedPageCanvas(currentPages[startFrom], startFrom + 1, title, true, total, undefined, marksOn(startFrom), inkOn(startFrom));
         assignTexture(leafFrontTexture, frontCanvas);
 
-        const backCanvas = getRenderedPageCanvas(currentPages[startFrom - 1], startFrom, title, false, total, undefined, marksOn(startFrom - 1));
+        const backCanvas = getRenderedPageCanvas(currentPages[startFrom - 1], startFrom, title, false, total, undefined, marksOn(startFrom - 1), inkOn(startFrom - 1));
         assignTexture(leafBackTexture, backCanvas);
 
-        const prevLeftCanvas = getRenderedPageCanvas(currentPages[startFrom - 2], startFrom - 1, title, true, total, undefined, marksOn(startFrom - 2));
+        const prevLeftCanvas = getRenderedPageCanvas(currentPages[startFrom - 2], startFrom - 1, title, true, total, undefined, marksOn(startFrom - 2), inkOn(startFrom - 2));
         assignTexture(leftTexture, prevLeftCanvas);
       }
 
@@ -596,6 +924,13 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
     [prepareFlipLeaf, leafWidth, leafHeight]
   );
 
+  /**
+   * Перескок одразу малює новий розворот (і записує його як показаний), тож перехід рахуємо тут: ефект розвороту
+   * потім бачить той самий розворот і нічого не проявляє
+   */
+  const jumpTransition = (spread: number) =>
+    spreadTransition(shownSpreadRef.current, { book: bookRecord?.uuid, spread, toc: false }, marksLiveRef.current);
+
   if (turnNextRef) turnNextRef.current = () => startFlipNext(-leafHeight * 0.5);
   if (turnPrevRef) turnPrevRef.current = () => startFlipPrev(-leafHeight * 0.5);
   if (jumpToPageRef) {
@@ -609,30 +944,31 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
       const targetPage = Math.max(0, Math.min(pageNumber, totalEstimatedPages - 1));
       const safeTarget = targetPage % 2 === 0 ? targetPage : targetPage - 1;
       setCurrentPage(safeTarget);
-      updateStaticSpread(safeTarget, false, null);
+      updateStaticSpread(safeTarget, false, null, jumpTransition(safeTarget));
       debouncedSaveProgress(safeTarget, totalEstimatedPages);
     };
   }
-  if (searchJumpRef) {
-    searchJumpRef.current = (pageIndex: number) => {
-      const targetPage = Math.max(0, Math.min(pageIndex, totalEstimatedPages - 1));
-      const spread = targetPage % 2 === 0 ? targetPage : targetPage - 1;
-      // Місце читання: під відкритим змістом — сторінка, з якої його відкрили
-      const readingPage = isViewingTocRef.current ? savedReadingPageRef.current ?? currentPageRef.current : currentPageRef.current;
-      if (isViewingTocRef.current) {
-        document.body.style.cursor = '';
-        setHoveredTocRow(null);
-        setIsViewingToc(false);
-        setTocSpread(0);
-        savedReadingPageRef.current = null;
-      }
-      if (returnToRef.current == null && spread !== readingPage) setReturnTo(readingPage);
-      setCurrentPage(spread);
-      updateStaticSpread(spread, false, null);
-      // Місце читання не переносимо: зазирнули й закрили книжку — вона відкриється там, де читали.
-      // Перегорнули далі від збігу — це вже читання, і перегортання саме збереже нове місце.
-    };
-  }
+  /** Перехід «зазирнути» (збіг пошуку, закладка): стрічка стає «↩ НАЗАД» і веде до місця, де читали */
+  const jumpWithReturn = (pageIndex: number) => {
+    if (animRef.current.flipping) return;
+    const targetPage = Math.max(0, Math.min(pageIndex, totalEstimatedPages - 1));
+    const spread = targetPage % 2 === 0 ? targetPage : targetPage - 1;
+    // Місце читання: під відкритим змістом — сторінка, з якої його відкрили
+    const readingPage = isViewingTocRef.current ? savedReadingPageRef.current ?? currentPageRef.current : currentPageRef.current;
+    if (isViewingTocRef.current) {
+      document.body.style.cursor = '';
+      setHoveredTocRow(null);
+      setIsViewingToc(false);
+      setTocSpread(0);
+      savedReadingPageRef.current = null;
+    }
+    if (returnToRef.current == null && spread !== readingPage) setReturnTo(readingPage);
+    setCurrentPage(spread);
+    updateStaticSpread(spread, false, null, jumpTransition(spread));
+    // Місце читання не переносимо: зазирнули й закрили книжку — вона відкриється там, де читали.
+    // Перегорнули далі від збігу — це вже читання, і перегортання саме збереже нове місце.
+  };
+  if (searchJumpRef) searchJumpRef.current = jumpWithReturn;
 
   /** Індекс лівої сторінки розвороту (чи лівої сторінки змісту), на якому закінчиться перегортання */
   const finalSpreadOf = (a: { direction: 'next' | 'prev'; fromPage: number }) => {
@@ -692,12 +1028,24 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
     }
 
     if (active) {
+      // наближення пливе до цілі коліщатка, а не стрибає
+      const zoomGoal = zoomTargetRef.current;
+      zoomFactorRef.current = approach(zoomFactorRef.current, zoomGoal, delta, ZOOM_EASE);
+      if (Math.abs(zoomGoal - zoomFactorRef.current) < 1e-4) zoomFactorRef.current = zoomGoal;
       const z = zoomFactorRef.current;
       const camY = -0.45 - z * 0.7;
       const camZ = 5.35 - z * 1.6;
 
-      camera.position.set(0.0, camY, camZ);
-      camera.lookAt(0.0, BOOK_REST_Y, 1.9);
+      // Огляд: камера йде за мишею, поки огляд увімкнено; інакше плавно вертається на місце. Поворот камери — лише
+      // якщо його ввімкнули в налаштуваннях (типово книжка тільки зсувається по x і y).
+      const look = lookRef.current;
+      const looking = look.held || look.toggled;
+      look.x = approach(look.x, looking ? state.pointer.x : 0, delta, looking ? 5 : 6);
+      look.y = approach(look.y, looking ? state.pointer.y : 0, delta, looking ? 5 : 6);
+      const off = lookOffset(look.x, look.y, z, getControls().lookRotate);
+
+      camera.position.set(off.camX, camY + off.camY, camZ);
+      camera.lookAt(off.targetX, BOOK_REST_Y + off.targetY, 1.9);
 
       // Зсув «об'єктива» (view offset): картинка зсувається праворуч без зміни перспективи, і клацання по сторінках
       // лишаються точними. Лише на стільки, щоб панель не закривала книжку, і не далі, ніж дозволяє правий край екрана.
@@ -706,7 +1054,8 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
       let want = 0;
       const panel = obstacleRef?.current;
       if (panel) {
-        const inset = panel.getBoundingClientRect().right - gl.domElement.getBoundingClientRect().left + 16;
+        // шухляда масштабується (zoom): screenRect дає її справжній край і в старому Chromium
+        const inset = screenRect(panel).right - gl.domElement.getBoundingClientRect().left + 16;
         cam.clearViewOffset();
         cam.updateMatrixWorld();
         bookGroupRef.current.updateWorldMatrix(true, false);
@@ -729,7 +1078,8 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
       if (want === 0 && viewShiftRef.current < 0.5) viewShiftRef.current = 0;
       if (viewShiftRef.current > 0) cam.setViewOffset(W, H, -viewShiftRef.current, 0, W, H);
       else if (cam.view?.enabled) cam.clearViewOffset();
-    } else if (viewShiftRef.current !== 0 || (camera as THREE.PerspectiveCamera).view?.enabled) {
+    } else if (viewShiftRef.current !== 0) {
+      // лише свій зсув: на полиці кадр може зсувати шафа (колонка посилки, CameraRig)
       viewShiftRef.current = 0;
       (camera as THREE.PerspectiveCamera).clearViewOffset();
     }
@@ -840,10 +1190,11 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!active) return;
-      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Space') startFlipNext(-leafHeight * 0.5);
-      if (e.key === 'ArrowLeft') startFlipPrev(-leafHeight * 0.5);
-      // За фізичною клавішею: в українській розкладці T друкує «е», і перевірка літери не спрацьовувала
-      if (e.code === 'KeyT' || e.key === 't' || e.key === 'T') handleToggleTocBookmark();
+      // Клавіші — з налаштувань керування (фізичні: в українській розкладці T друкує «е», а це та сама клавіша)
+      const controls = getControls();
+      if (isAction(e, 'flipNext', controls)) startFlipNext(-leafHeight * 0.5);
+      else if (isAction(e, 'flipPrev', controls)) startFlipPrev(-leafHeight * 0.5);
+      else if (isAction(e, 'contents', controls)) handleToggleTocBookmark();
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
@@ -879,6 +1230,10 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
 
   const handlePointerMoveGroup = useCallback(
     (e: any) => {
+      if (toolRef.current && !isViewingTocRef.current) {
+        document.body.style.cursor = TOOL_CURSOR[toolRef.current];
+        return;
+      }
       if (!isViewingTocRef.current || !bookGroupRef.current) return;
       e.stopPropagation();
 
@@ -910,8 +1265,146 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
     if (isViewingTocRef.current) {
       document.body.style.cursor = '';
       setHoveredTocRow(null);
+    } else if (toolRef.current && !toolDragRef.current) {
+      document.body.style.cursor = '';
     }
   }, []);
+
+  /** Точка книжки (локальні координати групи) → сторінка розвороту і місце на ній у частках */
+  const locateOnSpread = useCallback(
+    (lx: number, ly: number) => {
+      const isLeft = lx < 0;
+      const spread = currentPageRef.current;
+      return {
+        isLeft,
+        pageIndex: isLeft ? spread : spread + 1,
+        nx: isLeft ? (lx + pageWidth) / pageWidth : lx / pageWidth,
+        ny: (pageHeight / 2 - ly) / pageHeight,
+      };
+    },
+    [pageWidth, pageHeight]
+  );
+
+  const textPosAt = useCallback(
+    (loc: { isLeft: boolean; pageIndex: number; nx: number; ny: number }): TextPos | null =>
+      pageTextPosAt(
+        pagesRef.current[loc.pageIndex],
+        loc.pageIndex,
+        bookRecord?.title || '',
+        loc.isLeft,
+        loc.nx * PAGE_FRAME.canvasWidth,
+        loc.ny * PAGE_FRAME.canvasHeight
+      ),
+    [bookRecord?.title]
+  );
+
+  /** Нотатка на полях під точкою розвороту; null — там її немає */
+  const noteAt = useCallback(
+    (loc: { isLeft: boolean; pageIndex: number; nx: number; ny: number }): string | null =>
+      pageNoteAt(
+        pagesRef.current[loc.pageIndex],
+        loc.pageIndex,
+        bookRecord?.title || '',
+        loc.isLeft,
+        loc.nx * PAGE_FRAME.canvasWidth,
+        loc.ny * PAGE_FRAME.canvasHeight
+      ),
+    [bookRecord?.title]
+  );
+
+  /** Живий штрих ручки: локальні координати книжки трохи над папером */
+  const showLiveStroke = useCallback(
+    (drag: { isLeft: boolean; points: number[] }) => {
+      const mesh = strokeMeshRef.current;
+      if (!mesh) return;
+      const local: number[] = [];
+      for (let i = 0; i + 1 < drag.points.length; i += 2) {
+        local.push((drag.isLeft ? -pageWidth : 0) + drag.points[i] * pageWidth, pageHeight / 2 - drag.points[i + 1] * pageHeight);
+      }
+      if (local.length < 4) return;
+      strokeRibbon(strokeGeo, local, ((penWidth / PAGE_FRAME.canvasWidth) * pageWidth) / 2, 0.004);
+      mesh.visible = true;
+    },
+    [pageWidth, pageHeight, penWidth, strokeGeo]
+  );
+
+  // Інструменти нотаток: тягнуть мишею по сторінці (рух і відпускання ловимо на вікні, як і перегортання)
+  useEffect(() => {
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const plane = new THREE.Plane();
+    const hit = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const origin = new THREE.Vector3();
+
+    const toLocal = (e: PointerEvent): THREE.Vector3 | null => {
+      const group = bookGroupRef.current;
+      if (!group) return null;
+      const rect = gl.domElement.getBoundingClientRect();
+      mouse.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(mouse, camera);
+      group.getWorldPosition(origin);
+      group.getWorldQuaternion(quat);
+      plane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, 1).applyQuaternion(quat), origin);
+      if (!raycaster.ray.intersectPlane(plane, hit)) return null;
+      return group.worldToLocal(hit.clone());
+    };
+
+    const onMove = (e: PointerEvent) => {
+      const drag = toolDragRef.current;
+      if (!drag) return;
+      const local = toLocal(e);
+      if (!local) return;
+      const handlers = toolHandlersRef.current;
+      if (drag.kind === 'pen') {
+        // штрих не переходить на іншу сторінку: притискаємо до країв своєї
+        const nx = THREE.MathUtils.clamp(drag.isLeft ? (local.x + pageWidth) / pageWidth : local.x / pageWidth, 0, 1);
+        const ny = THREE.MathUtils.clamp((pageHeight / 2 - local.y) / pageHeight, 0, 1);
+        drag.points.push(nx, ny);
+        showLiveStroke(drag);
+        return;
+      }
+      const loc = locateOnSpread(local.x, local.y);
+      if (drag.kind === 'eraser') {
+        handlers.onErase?.(loc.pageIndex, textPosAt(loc), loc.nx, loc.ny, drag.stroke, noteAt(loc));
+        return;
+      }
+      const pos = textPosAt(loc);
+      if (!pos) return;
+      const key = `${pos.page}:${pos.area}:${pos.block}:${pos.line}:${pos.char}`;
+      if (key === drag.last) return;
+      drag.last = key;
+      drag.focus = pos;
+      handlers.onTextDrag?.(drag.anchor, pos, false);
+    };
+
+    const onUp = () => {
+      const drag = toolDragRef.current;
+      if (!drag) return;
+      toolDragRef.current = null;
+      const handlers = toolHandlersRef.current;
+      if (drag.kind === 'text') handlers.onTextDrag?.(drag.anchor, drag.focus, true);
+      else if (drag.kind === 'pen') {
+        handlers.onInkStroke?.(drag.page, drag.points);
+        // живий штрих ховаємо, щойно сторінка перемалюється з готовим (див. ефект на ink); про всяк випадок — і так
+        window.clearTimeout(strokeHideTimer.current);
+        strokeHideTimer.current = window.setTimeout(() => {
+          if (strokeMeshRef.current) strokeMeshRef.current.visible = false;
+        }, 600);
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [camera, gl, pageWidth, pageHeight, locateOnSpread, textPosAt, noteAt, showLiveStroke]);
+
+  useEffect(() => () => window.clearTimeout(strokeHideTimer.current), []);
 
   useEffect(() => {
     const raycaster = new THREE.Raycaster();
@@ -1086,11 +1579,56 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
 
   const handlePointerDown = (e: any) => {
     e.stopPropagation();
+    // колесо — огляд книжки, а не гортання чи позначка
+    if (e.button === 1) return;
     if (animRef.current.flipping || !bookGroupRef.current) return;
 
     const localClick = bookGroupRef.current.worldToLocal(e.point.clone());
     const clickX = localClick.x;
     const clickY = localClick.y;
+
+    // Увімкнено інструмент нотаток: сторінку не гортаємо — позначаємо
+    const activeTool = toolRef.current;
+    if (activeTool && !isViewingTocRef.current) {
+      const loc = locateOnSpread(clickX, clickY);
+      if (loc.nx < 0 || loc.nx > 1 || loc.ny < 0 || loc.ny > 1) return;
+      const handlers = toolHandlersRef.current;
+      if (activeTool === 'pen') {
+        const drag = { kind: 'pen' as const, page: loc.pageIndex, isLeft: loc.isLeft, points: [loc.nx, loc.ny] };
+        toolDragRef.current = drag;
+        window.clearTimeout(strokeHideTimer.current);
+      } else if (activeTool === 'eraser') {
+        const stroke = ++eraseStrokeRef.current;
+        toolDragRef.current = { kind: 'eraser', stroke };
+        handlers.onErase?.(loc.pageIndex, textPosAt(loc), loc.nx, loc.ny, stroke, noteAt(loc));
+      } else {
+        // клік по нотатці на полях — відкрити її, а не виділяти
+        const noteId = noteAt(loc);
+        if (noteId) {
+          handlers.onOpenNote?.(noteId);
+          return;
+        }
+        const pos = textPosAt(loc);
+        if (!pos) return;
+        toolDragRef.current = { kind: 'text', anchor: pos, focus: pos, last: '' };
+        handlers.onTextDrag?.(pos, pos, false);
+      }
+      return;
+    }
+
+    // Без інструмента: клік по нотатці на полях чи по тексту з нотаткою відкриває її, а не гортає сторінку
+    if (!isViewingTocRef.current && (toolHandlersRef.current.onOpenNote || toolHandlersRef.current.onNoteAt)) {
+      const loc = locateOnSpread(clickX, clickY);
+      if (loc.nx >= 0 && loc.nx <= 1 && loc.ny >= 0 && loc.ny <= 1) {
+        const noteId = noteAt(loc);
+        if (noteId) {
+          toolHandlersRef.current.onOpenNote?.(noteId);
+          return;
+        }
+        const pos = toolHandlersRef.current.onNoteAt ? textPosAt(loc) : null;
+        if (pos?.onLine && toolHandlersRef.current.onNoteAt?.(pos)) return;
+      }
+    }
 
     const cornerY = clickY < 0 ? -leafHeight * 0.5 : leafHeight * 0.5;
     const direction: 'next' | 'prev' = clickX > 0 ? 'next' : 'prev';
@@ -1174,6 +1712,18 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
           <meshStandardMaterial color={bookRecord?.edgeColor || '#ede4d4'} roughness={0.9} />
         </mesh>
 
+        <BookmarkTabs3D
+          bookKey={bookRecord?.uuid}
+          bookmarks={bookmarks ?? NO_BOOKMARKS}
+          spread={currentPage}
+          total={totalEstimatedPages}
+          leftBlock={leftBlock}
+          rightBlock={rightBlock}
+          pageWidth={pageWidth}
+          pageHeight={pageHeight}
+          onJump={jumpWithReturn}
+        />
+
         <mesh
           ref={ribbonMeshRef}
           position={[pageWidth * 0.46, pageHeight / 2 + 0.03, -0.01]}
@@ -1182,6 +1732,7 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
           }}
           onPointerUp={(e) => {
             e.stopPropagation();
+            if (e.button === 1) return;
             handleToggleTocBookmark();
           }}
           onClick={(e) => {
@@ -1198,7 +1749,7 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
           }}
         >
           <planeGeometry args={[0.34, 0.09]} />
-          <meshBasicMaterial map={ribbonTexture} transparent depthWrite={false} toneMapped={false} />
+          <meshBasicMaterial map={shownRibbonTex} transparent depthWrite={false} toneMapped={false} />
         </mesh>
 
         <mesh geometry={leftGeom} position={[-pageWidth / 2, 0, 0]}>
@@ -1209,6 +1760,14 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
           <meshBasicMaterial map={rightTexture} />
         </mesh>
 
+        {/* Попередня версія сторінки тане над новою: гумка, нотатка, Ctrl+Z, знайдене пошуком (pageFade.ts) */}
+        <mesh ref={leftFadeRef} geometry={leftGeom} position={[-pageWidth / 2, 0, 0.0006]} visible={false} raycast={() => null}>
+          <meshBasicMaterial map={leftFadeTexture} transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <mesh ref={rightFadeRef} geometry={rightGeom} position={[pageWidth / 2, 0, 0.0006]} visible={false} raycast={() => null}>
+          <meshBasicMaterial map={rightFadeTexture} transparent opacity={0} depthWrite={false} />
+        </mesh>
+
         <mesh
           ref={leafMeshRef}
           geometry={leafDirection === 'next' ? curlGeomNext : curlGeomPrev}
@@ -1216,9 +1775,12 @@ export const ReadingDesk3D: React.FC<ReadingDesk3DProps> = ({
           position={[0, 0, 0]}
           visible={false}
         />
+
+        {/* Живий штрих ручки, поки його ведуть; готовий малюється вже на самій сторінці */}
+        <mesh ref={strokeMeshRef} geometry={strokeGeo} material={strokeMat} visible={false} renderOrder={3} raycast={() => null} />
       </group>
     </>
   );
 };
 
-export default ReadingDesk3D;
+export default ReadingDesk3D;

@@ -1,47 +1,58 @@
-/* ───── Довідка «Клавіші й жести»: аркуш (оверлей і .uf-doc — з BookShelf.css / AboutDialog.css) ───── */
+/* ───── Довідка «Клавіші й жести» і «Що нового»: аркуш (оверлей і .uf-doc — з BookShelf.css / AboutDialog.css) ─────
+   Усе на лінійці аркуша (крок --rule): рядок переліку — один крок на рядок тексту, клавіші — у кроці. Перелік
+   гортається сам, тому зупиняється лише рядками (scroll-snap) — і текст знову лягає на лінії. Висота аркуша — ціла
+   кількість кроків, тож і висота переліку теж. */
+/* Завжди на всю висоту (ціла кількість кроків): інакше аркуш змінював би висоту з довжиною опису й сцена стрибала б */
 .uf-doc.shortcuts-doc {
   max-width: 800px;
-  max-height: calc(100vh - 68px);
+  height: calc(var(--ui-sheet-rows, 25) * var(--rule));
   display: flex;
   flex-direction: column;
   outline: none;
 }
 
-.shortcuts-body {
+/* Лише середина аркуша стискається (решта — .uf-doc > * — тримає свої кроки), тож її висота — теж ціла кількість кроків */
+.uf-doc > .shortcuts-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 22px;
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: 22px;
   min-height: 0;
-  flex: 1;
+  flex: 1 1 0;
 }
 
 .shortcuts-list {
   min-height: 0;
-  max-height: calc(100vh - 230px);
   overflow-y: auto;
   padding-right: 6px;
+  scroll-snap-type: y mandatory;
   scrollbar-width: thin;
   scrollbar-color: rgba(43, 36, 26, 0.25) transparent;
 }
 
+.shortcuts-group,
+.shortcuts-row {
+  scroll-snap-align: start;
+}
+
 .shortcuts-group + .shortcuts-group {
-  margin-top: 12px;
+  margin-top: var(--rule);
 }
 
 .shortcuts-row {
   display: grid;
   grid-template-columns: 136px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
+  align-items: start;
+  column-gap: 12px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 0 8px;
   border: none;
   border-radius: 6px;
   background: none;
   text-align: left;
   cursor: pointer;
   color: #2b241a;
-  font: 14px/1.3 'Literata', Georgia, serif;
+  font: 14px/var(--rule) 'Literata', Georgia, serif;
 }
 
 .shortcuts-row:hover {
@@ -58,18 +69,20 @@
   outline-offset: 1px;
 }
 
+/* Клавіші переліку: кожен «ковпачок» з полями займає рівно крок, тож і два ряди клавіш — два кроки */
 .shortcuts-caps {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  column-gap: 4px;
+  min-height: var(--rule);
 }
 
 .sc-combo {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 3px;
+  column-gap: 3px;
 }
 
 .sc-key {
@@ -78,13 +91,25 @@
   justify-content: center;
   min-width: 22px;
   height: 22px;
+  margin: 3px 0;
   padding: 0 6px;
   border-radius: 5px;
   background: linear-gradient(#fbf6ec, #e9dfca);
   border: 1px solid #bfae8c;
   box-shadow: 0 2px 0 #a39070;
   color: #2b241a;
-  font: 600 11.5px 'Literata', Georgia, serif;
+  font: normal 600 11.5px/1 'Literata', Georgia, serif;
+}
+
+/* Клавіша посеред речення (опис у «Що нового» й довідці): нижча, у межах рядка, не курсивом */
+.sc-key--inline {
+  min-width: 20px;
+  height: 20px;
+  margin: 4px 1px 0;
+  padding: 0 5px;
+  vertical-align: top;
+  font-size: 11px;
+  box-shadow: 0 1.5px 0 #a39070;
 }
 
 .sc-mouse {
@@ -92,11 +117,12 @@
   align-items: center;
   gap: 4px;
   height: 22px;
+  margin: 3px 0;
   padding: 0 7px;
   border-radius: 11px;
-  background: rgba(43, 36, 26, 0.08);
+  background: #e6e3dc;
   color: #3b3022;
-  font: italic 600 11.5px 'Literata', Georgia, serif;
+  font: italic 600 11.5px/1 'Literata', Georgia, serif;
   white-space: nowrap;
 }
 
@@ -105,9 +131,10 @@
   display: inline-flex;
   align-items: center;
   height: 20px;
+  margin: 4px 0;
   padding: 0 8px;
   border-radius: 10px;
-  font: 700 10px 'Literata', Georgia, serif;
+  font: 700 10px/1 'Literata', Georgia, serif;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -115,31 +142,63 @@
 
 .wn-badge--new {
   border: 1px solid rgba(79, 122, 58, 0.38);
-  background: rgba(79, 122, 58, 0.14);
+  background: #dfe3d4;
   color: #3f6a2c;
 }
 
 .wn-badge--fixed {
   border: 1px solid rgba(184, 145, 63, 0.42);
-  background: rgba(184, 145, 63, 0.14);
+  background: #ede6d5;
   color: #7a5a1c;
 }
 
 .sc-plus,
 .sc-or {
   font-size: 11px;
+  line-height: var(--rule);
   color: rgba(43, 36, 26, 0.55);
 }
 
+/* «або» — слово, тож стоїть на лінії (11 px сидить на 1 px вище за основний текст) */
 .sc-or {
+  position: relative;
+  top: 1px;
   font-style: italic;
   margin: 0 2px;
 }
 
+/* Клавіші посеред опису: не розриваються переносом, «+» — у межах рядка (не робить рядок вищим за крок) */
+.sc-keys-inline {
+  white-space: nowrap;
+}
+
+.sc-keys-inline .sc-plus {
+  margin: 0 1px;
+  font-style: normal;
+  line-height: 1;
+}
+
+/* Рядок під заголовком (жарт у «Що нового»): заголовок тоді без порожнього рядка, порожній — уже після цього */
+.uf-form-no.shortcuts-form-no--noted {
+  margin-bottom: 0;
+}
+
+.shortcuts-note {
+  margin-bottom: var(--rule);
+  font-size: 13.5px;
+  font-style: italic;
+  text-align: center;
+  color: #625a41;
+}
+
+/* Сцена — сім кроків (190 + 6), далі підпис і підказка — по кроку на рядок */
 .shortcuts-show {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+}
+
+.shortcuts-show > .kd-stage {
+  margin-bottom: 6px;
 }
 
 .shortcuts-caption-title {
@@ -149,29 +208,33 @@
 }
 
 .shortcuts-caption-desc {
-  margin-top: 3px;
-  font-size: 13px;
+  font-size: 13.5px;
   font-style: italic;
-  line-height: 1.4;
   color: #4f4634;
 }
 
 .shortcuts-hint {
-  font-size: 11.5px;
+  position: relative;
+  top: 1px;
+  font-size: 12px;
   font-style: italic;
   color: rgba(43, 36, 26, 0.5);
 }
 
 @media (max-width: 760px) {
-  .shortcuts-body {
+  .uf-doc > .shortcuts-body {
     grid-template-columns: 1fr;
+    grid-template-rows: none;
+    flex: none;
   }
   .shortcuts-show {
     order: -1;
     align-items: center;
+    margin-bottom: var(--rule);
   }
   .shortcuts-list {
-    max-height: none;
+    overflow: visible;
+    scroll-snap-type: none;
   }
 }
 
@@ -192,6 +255,9 @@
     inset 0 0 0 1px rgba(255, 244, 228, 0.12),
     0 6px 18px rgba(0, 0, 0, 0.35);
   font-family: 'Literata', Georgia, serif;
+  /* аркуш навколо має рядки в крок лінійки — сцена живе за своїми розмірами */
+  font-size: 16px;
+  line-height: normal;
   user-select: none;
 }
 
@@ -317,12 +383,14 @@
 }
 
 .kd-d-flipnext .kd-turn--front,
-.kd-d-flipprev .kd-turn--front {
+.kd-d-flipprev .kd-turn--front,
+.kd-d-timeleft .kd-turn--front {
   animation: kd-turn-front var(--loop) infinite;
 }
 
 .kd-d-flipnext .kd-turn--back,
-.kd-d-flipprev .kd-turn--back {
+.kd-d-flipprev .kd-turn--back,
+.kd-d-timeleft .kd-turn--back {
   animation: kd-turn-back var(--loop) infinite;
 }
 
@@ -525,6 +593,34 @@
   border-radius: 2px 2px 0 0;
   background: #a3402c;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+  /* підпис міняється переворотом, як на справжній книжці: стрічка складається до краю й розгортається */
+  transform-origin: 50% 65%;
+  animation: kd-rib-flip var(--loop) infinite;
+}
+
+@keyframes kd-rib-flip {
+  0%,
+  12% {
+    transform: scaleY(1);
+    animation-timing-function: ease-in;
+  }
+  15.5% {
+    transform: scaleY(0.08);
+    animation-timing-function: ease-out;
+  }
+  19%,
+  54% {
+    transform: scaleY(1);
+    animation-timing-function: ease-in;
+  }
+  57.5% {
+    transform: scaleY(0.08);
+    animation-timing-function: ease-out;
+  }
+  61%,
+  100% {
+    transform: scaleY(1);
+  }
 }
 
 .kd-ribbon span {
@@ -550,14 +646,14 @@
 
 @keyframes kd-rib-a {
   0%,
-  13% {
+  15.4% {
     opacity: 1;
   }
-  16%,
-  56% {
+  15.6%,
+  57.4% {
     opacity: 0;
   }
-  59%,
+  57.6%,
   100% {
     opacity: 1;
   }
@@ -565,16 +661,279 @@
 
 @keyframes kd-rib-b {
   0%,
-  13% {
+  15.4% {
     opacity: 0;
   }
-  16%,
-  56% {
+  15.6%,
+  57.4% {
     opacity: 1;
   }
-  59%,
+  57.6%,
   100% {
     opacity: 0;
+  }
+}
+
+/* Нотатки: після своєї клавіші маркер, підкреслення й закреслення лягають на рядок, ручка обводить слово.
+   Рядки тексту в сцені — по 2 px через кожні 8 px від верху текстового блоку (kd-text: top 14px). */
+.kd-note {
+  position: absolute;
+  z-index: 2;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  mix-blend-mode: multiply;
+}
+
+.kd-note--h {
+  left: 113px;
+  top: 27px;
+  width: 64px;
+  height: 7px;
+  border-radius: 2px;
+  background: rgba(255, 213, 74, 0.8);
+  animation: kd-note-h var(--loop) infinite;
+}
+
+.kd-note--u {
+  left: 128px;
+  top: 65px;
+  width: 52px;
+  height: 1.6px;
+  background: #c0392b;
+  animation: kd-note-u var(--loop) infinite;
+}
+
+.kd-note--x {
+  left: 112px;
+  top: 86.2px;
+  width: 58px;
+  height: 1.6px;
+  background: #c0392b;
+  /* поверх «рядка» в сцені (темна смужка): множення з ним дало б чорне — лінію не було б видно */
+  mix-blend-mode: normal;
+  animation: kd-note-x var(--loop) infinite;
+}
+
+.kd-pen {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100px;
+  height: 126px;
+  z-index: 2;
+  overflow: visible;
+}
+
+.kd-pen path {
+  fill: none;
+  stroke: #2a5db0;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: kd-note-pen var(--loop) infinite;
+}
+
+@keyframes kd-note-h {
+  0%,
+  14% {
+    opacity: 1;
+    transform: scaleX(0);
+  }
+  24%,
+  92% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  97%,
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes kd-note-u {
+  0%,
+  34% {
+    opacity: 1;
+    transform: scaleX(0);
+  }
+  43%,
+  92% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  97%,
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes kd-note-x {
+  0%,
+  53% {
+    opacity: 1;
+    transform: scaleX(0);
+  }
+  62%,
+  92% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  97%,
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes kd-note-pen {
+  0%,
+  71% {
+    opacity: 1;
+    stroke-dashoffset: 1;
+  }
+  85%,
+  92% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  97%,
+  100% {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Скасувати позначку: щойно проведений маркер зникає з Ctrl+Z, давніший лишається */
+.kd-note--keep {
+  left: 14px;
+  top: 43px;
+  width: 70px;
+  height: 7px;
+  border-radius: 2px;
+  background: rgba(166, 229, 127, 0.85);
+  transform: scaleX(1);
+}
+
+.kd-note--undo {
+  left: 113px;
+  top: 59px;
+  width: 60px;
+  height: 7px;
+  border-radius: 2px;
+  background: rgba(255, 213, 74, 0.8);
+  animation: kd-note-undo var(--loop) infinite;
+}
+
+@keyframes kd-note-undo {
+  0%,
+  10% {
+    opacity: 1;
+    transform: scaleX(0);
+  }
+  26%,
+  50% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  56%,
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+/* Нотатки в книжці: шухляда зі списком позначок (кольорова мітка й рядок), одну з них вибирають */
+.kd-d-noteslist .kd-book {
+  animation: kd-search-book var(--loop) infinite;
+}
+
+.kd-note-row {
+  display: block;
+  height: 14px;
+  margin-top: 5px;
+  border-radius: 3px;
+  opacity: 0;
+  background:
+    linear-gradient(var(--chip), var(--chip)) 3px 4px / 6px 6px no-repeat,
+    linear-gradient(rgba(72, 52, 32, 0.35), rgba(72, 52, 32, 0.35)) 13px 6px / 52px 2px no-repeat;
+  animation: kd-note-rows var(--loop) infinite;
+}
+
+.kd-note-row--pick {
+  animation:
+    kd-note-rows var(--loop) infinite,
+    kd-note-pick var(--loop) infinite;
+}
+
+@keyframes kd-note-rows {
+  0%,
+  16% {
+    opacity: 0;
+  }
+  22%,
+  90% {
+    opacity: 1;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes kd-note-pick {
+  0%,
+  52% {
+    background-color: transparent;
+  }
+  56%,
+  90% {
+    background-color: rgba(255, 186, 60, 0.35);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+/* Закладка: язичок висувається з-під сторінок на зрізі книжки */
+.kd-tab {
+  position: absolute;
+  left: 184px;
+  width: 30px;
+  height: 12px;
+  border-radius: 0 2px 2px 0;
+  box-shadow: 1px 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.kd-tab--old {
+  top: 64px;
+  background: linear-gradient(#5b8bc0, #4a7ab0);
+}
+
+.kd-tab--new {
+  top: 22px;
+  background: linear-gradient(#d86a52, #c8553d);
+  transform: translateX(-26px);
+  animation: kd-tab-new var(--loop) infinite;
+}
+
+@keyframes kd-tab-new {
+  0%,
+  20% {
+    opacity: 1;
+    transform: translateX(-26px);
+  }
+  32%,
+  88% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(0);
   }
 }
 
@@ -2098,6 +2457,1193 @@
   }
 }
 
+/* ───── Сцени «Що нового» 1.4.0 ───── */
+
+/* Нотатка на полях: Ctrl+E, N, виділили фразу → картка → Enter → на полі з'являється нотатка, текст — пунктиром */
+.kd-d-marginnote .kd-page--r .kd-text {
+  right: 36px;
+}
+
+.kd-mn-select {
+  position: absolute;
+  left: 112px;
+  top: 43px;
+  width: 0;
+  height: 8px;
+  z-index: 2;
+  border-radius: 2px;
+  background: rgba(90, 140, 230, 0.42);
+  animation: kd-mn-select var(--loop) infinite;
+}
+
+@keyframes kd-mn-select {
+  0%,
+  15% {
+    width: 0;
+    opacity: 1;
+  }
+  25%,
+  61% {
+    width: 40px;
+    opacity: 1;
+  }
+  67%,
+  100% {
+    width: 40px;
+    opacity: 0;
+  }
+}
+
+.kd-mn-uline {
+  position: absolute;
+  left: 112px;
+  top: 49px;
+  width: 40px;
+  height: 0;
+  z-index: 2;
+  border-bottom: 1.5px dashed #2e7d4f;
+  opacity: 0;
+  animation: kd-mn-note var(--loop) infinite;
+}
+
+.kd-mn-margin {
+  position: absolute;
+  left: 167px;
+  top: 40px;
+  width: 30px;
+  z-index: 2;
+  color: #2e7d4f;
+  font: italic 600 5.6px/7px 'Literata', Georgia, serif;
+  opacity: 0;
+  animation: kd-mn-note var(--loop) infinite;
+}
+
+@keyframes kd-mn-note {
+  0%,
+  62% {
+    opacity: 0;
+  }
+  70%,
+  90% {
+    opacity: 1;
+  }
+  97%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.kd-mn-card {
+  position: absolute;
+  left: 86px;
+  top: 104px;
+  width: 128px;
+  height: 42px;
+  padding: 8px 10px 0;
+  z-index: 4;
+  border-radius: 5px;
+  background:
+    repeating-linear-gradient(transparent 0 13px, rgba(94, 118, 169, 0.2) 13px 14px),
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  animation: kd-mn-card var(--loop) infinite;
+}
+
+@keyframes kd-mn-card {
+  0%,
+  24% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  30%,
+  60% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  66%,
+  100% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.kd-mn-field {
+  display: block;
+  height: 16px;
+  margin-top: 2px;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(43, 36, 26, 0.4);
+  color: #2e7d4f;
+  font: italic 600 9px/16px 'Literata', Georgia, serif;
+  white-space: nowrap;
+}
+
+.kd-mn-field .kd-typed {
+  animation: kd-mn-type var(--loop) infinite steps(var(--chars));
+}
+
+@keyframes kd-mn-type {
+  0%,
+  32% {
+    clip-path: inset(0 100% 0 0);
+  }
+  50%,
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* Скільки до кінця розділу: перегорнули — у доку на хвилину менше */
+.kd-d-timeleft .kd-book {
+  top: 18px;
+}
+
+.kd-timedock {
+  position: absolute;
+  left: 50%;
+  top: 157px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 9px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 244, 228, 0.25);
+  background: rgba(26, 19, 15, 0.88);
+  color: #f6efe2;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.kd-timedock-dots {
+  font: 700 13px/1 'Segoe UI Symbol', 'Segoe UI', sans-serif;
+}
+
+.kd-timedock-label {
+  display: grid;
+  padding-left: 9px;
+  border-left: 1px solid rgba(255, 244, 228, 0.2);
+  color: rgba(246, 239, 226, 0.85);
+  font: italic 600 9px/1 'Literata', Georgia, serif;
+}
+
+.kd-time-a,
+.kd-time-b {
+  grid-area: 1 / 1;
+}
+
+.kd-time-a {
+  animation: kd-time-a var(--loop) infinite;
+}
+
+.kd-time-b {
+  opacity: 0;
+  animation: kd-time-b var(--loop) infinite;
+}
+
+@keyframes kd-time-a {
+  0%,
+  52% {
+    opacity: 1;
+  }
+  57%,
+  93% {
+    opacity: 0;
+  }
+  98%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes kd-time-b {
+  0%,
+  52% {
+    opacity: 0;
+  }
+  57%,
+  93% {
+    opacity: 1;
+  }
+  98%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Закладки на полиці: книжку взяли — вона повертається обкладинкою, і зі зрізу визирають кінчики закладок */
+.kd-d-shelfbook .kd-case {
+  animation: kd-sb-case var(--loop) infinite;
+}
+
+@keyframes kd-sb-case {
+  0%,
+  12% {
+    opacity: 1;
+  }
+  24%,
+  84% {
+    opacity: 0.4;
+  }
+  96%,
+  100% {
+    opacity: 1;
+  }
+}
+
+.kd-spine--picked {
+  position: absolute;
+  left: 113px;
+  top: 38px;
+  width: 11px;
+  height: 40px;
+  z-index: 1;
+  background: #24344e;
+  animation: kd-sb-spine var(--loop) infinite;
+}
+
+@keyframes kd-sb-spine {
+  0%,
+  13% {
+    opacity: 1;
+  }
+  14%,
+  93% {
+    opacity: 0;
+  }
+  94%,
+  100% {
+    opacity: 1;
+  }
+}
+
+.kd-pick {
+  position: absolute;
+  left: 112px;
+  top: 24px;
+  width: 76px;
+  height: 108px;
+  z-index: 4;
+  opacity: 0;
+  animation: kd-pick var(--loop) infinite;
+}
+
+@keyframes kd-pick {
+  0%,
+  13% {
+    opacity: 0;
+    transform: translate(-31px, -20px) perspective(300px) rotateY(-84deg) scale(0.37);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-31px, -20px) perspective(300px) rotateY(-84deg) scale(0.37);
+    animation-timing-function: ease-out;
+  }
+  32%,
+  82% {
+    opacity: 1;
+    transform: translate(0, 0) perspective(300px) rotateY(0deg) scale(1);
+    animation-timing-function: ease-in;
+  }
+  93% {
+    opacity: 1;
+    transform: translate(-31px, -20px) perspective(300px) rotateY(-84deg) scale(0.37);
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: translate(-31px, -20px) perspective(300px) rotateY(-84deg) scale(0.37);
+  }
+}
+
+.kd-pick-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 2px 4px 4px 2px;
+  background: linear-gradient(90deg, #172437, #24344e 14%, #2b3d5b);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.55);
+}
+
+/* назва в рамці й рядок автора */
+.kd-pick-cover::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 12px;
+  top: 30px;
+  height: 14px;
+  border: 1px solid rgba(214, 178, 106, 0.8);
+  border-radius: 2px;
+}
+
+.kd-pick-cover::after {
+  content: '';
+  position: absolute;
+  left: 26px;
+  right: 22px;
+  top: 52px;
+  height: 2px;
+  background: rgba(214, 178, 106, 0.7);
+}
+
+/* блок сторінок на боковому зрізі */
+.kd-pick-block {
+  position: absolute;
+  right: -5px;
+  top: 3px;
+  bottom: 3px;
+  width: 8px;
+  z-index: 1;
+  border-radius: 0 2px 2px 0;
+  background: repeating-linear-gradient(90deg, #efe7d4 0 1px, #d8ccb0 1px 2px);
+}
+
+.kd-pick-tip {
+  position: absolute;
+  right: -10px;
+  width: 12px;
+  height: 7px;
+  z-index: 0;
+  border-radius: 0 2px 2px 0;
+  box-shadow: 1px 1px 2px rgba(0, 0, 0, 0.35);
+  transform: translateX(-11px);
+  animation: kd-sb-tip var(--loop) infinite;
+}
+
+.kd-pick-tip--1 {
+  top: 16px;
+  background: linear-gradient(#d86a52, #c8553d);
+}
+
+.kd-pick-tip--2 {
+  top: 44px;
+  background: linear-gradient(#6a9ad0, #4a7ab0);
+  animation-delay: calc(var(--loop) * 0.03);
+}
+
+.kd-pick-tip--3 {
+  top: 72px;
+  background: linear-gradient(#ecc65a, #d9ab2e);
+  animation-delay: calc(var(--loop) * 0.06);
+}
+
+@keyframes kd-sb-tip {
+  0%,
+  30% {
+    transform: translateX(-11px);
+  }
+  40%,
+  80% {
+    transform: translateX(0);
+  }
+  88%,
+  100% {
+    transform: translateX(-11px);
+  }
+}
+
+/* шовкова стрічка-ляссе книжки, яку зараз читають */
+.kd-pick-ribbon {
+  position: absolute;
+  left: 7px;
+  top: -6px;
+  width: 6px;
+  height: 46px;
+  z-index: 3;
+  background: linear-gradient(90deg, #8e1f1a, #b8322a 50%, #8e1f1a);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%);
+}
+
+.kd-d-shelfbook .kd-cursor {
+  animation: kd-sb-cursor var(--loop) infinite;
+}
+
+@keyframes kd-sb-cursor {
+  0% {
+    opacity: 0;
+    transform: translate(210px, 170px);
+  }
+  4% {
+    opacity: 1;
+    transform: translate(210px, 170px);
+  }
+  10% {
+    transform: translate(119px, 58px) scale(1);
+  }
+  12% {
+    transform: translate(119px, 58px) scale(0.85);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(119px, 58px) scale(1);
+  }
+  24%,
+  100% {
+    opacity: 0;
+    transform: translate(170px, 150px);
+  }
+}
+
+/* Посилка: книжки з полиці одна за одною летять у коробку, клапани закриваються, скотч, марка, ярлик «Кому» */
+.kd-d-parcel .kd-case {
+  transform: translateX(-30px) scale(0.78);
+  transform-origin: 0 50%;
+}
+
+.kd-fly {
+  position: absolute;
+  width: 7px;
+  z-index: 3;
+  border-radius: 1px;
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.16),
+    inset -1px 0 0 rgba(0, 0, 0, 0.28);
+  animation: kd-fly var(--loop) infinite;
+  animation-delay: calc(var(--loop) * var(--d));
+}
+
+@keyframes kd-fly {
+  0%,
+  16% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+    animation-timing-function: ease-in-out;
+  }
+  34% {
+    opacity: 1;
+    transform: translate(var(--dx), var(--dy)) rotate(90deg) scale(0.5);
+  }
+  37%,
+  88% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) rotate(90deg) scale(0.5);
+  }
+  89% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  96%,
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+}
+
+.kd-box {
+  position: absolute;
+  left: 190px;
+  top: 62px;
+  width: 90px;
+  height: 74px;
+  z-index: 2;
+  perspective: 260px;
+  animation: kd-box var(--loop) infinite;
+}
+
+@keyframes kd-box {
+  0%,
+  4% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  10%,
+  92% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  98%,
+  100% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+}
+
+/* верх коробки згори: всередині темніше */
+.kd-box-top {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 90px;
+  height: 18px;
+  border-radius: 1px;
+  background: linear-gradient(#5f4122, #7a5530);
+}
+
+.kd-box-front {
+  position: absolute;
+  left: 0;
+  top: 18px;
+  width: 90px;
+  height: 56px;
+  border-radius: 0 0 2px 2px;
+  background:
+    repeating-linear-gradient(90deg, rgba(80, 50, 20, 0.06) 0 2px, transparent 2px 5px),
+    linear-gradient(#c79b69, #b1844f);
+  box-shadow: 0 9px 18px rgba(0, 0, 0, 0.5);
+}
+
+/* клапани: відкриті — відкинуті назовні, тоді лягають на верх і сходяться по середині */
+.kd-box-flap {
+  position: absolute;
+  top: 0;
+  width: 45px;
+  height: 18px;
+  background: linear-gradient(#d3aa76, #c29563);
+  box-shadow: inset 0 0 0 1px rgba(90, 60, 30, 0.25);
+  animation: kd-flap-l var(--loop) infinite;
+}
+
+.kd-box-flap--l {
+  left: 0;
+  transform-origin: 0 50%;
+}
+
+.kd-box-flap--r {
+  left: 45px;
+  transform-origin: 100% 50%;
+  animation-name: kd-flap-r;
+}
+
+@keyframes kd-flap-l {
+  0%,
+  40% {
+    transform: rotateY(-150deg);
+  }
+  50%,
+  92% {
+    transform: rotateY(0deg);
+  }
+  100% {
+    transform: rotateY(-150deg);
+  }
+}
+
+@keyframes kd-flap-r {
+  0%,
+  42% {
+    transform: rotateY(150deg);
+  }
+  52%,
+  92% {
+    transform: rotateY(0deg);
+  }
+  100% {
+    transform: rotateY(150deg);
+  }
+}
+
+/* скотч по шву: через верх і трохи вниз по передній стінці */
+.kd-box-tape {
+  position: absolute;
+  left: 40px;
+  top: 0;
+  width: 10px;
+  height: 34px;
+  background: linear-gradient(90deg, rgba(232, 202, 146, 0.95), rgba(214, 178, 116, 0.95));
+  box-shadow: 0 0 0 0.5px rgba(120, 90, 40, 0.35);
+  transform-origin: 50% 0;
+  animation: kd-tape var(--loop) infinite;
+}
+
+@keyframes kd-tape {
+  0%,
+  54% {
+    transform: scaleY(0);
+  }
+  62%,
+  92% {
+    transform: scaleY(1);
+  }
+  96%,
+  100% {
+    transform: scaleY(0);
+  }
+}
+
+/* марка: зубчасті краї (пунктир), «ляпає» на коробку */
+.kd-box-stamp {
+  position: absolute;
+  right: 7px;
+  top: 40px;
+  width: 15px;
+  height: 18px;
+  background: linear-gradient(#36648a, #1f3d55);
+  border: 2px dotted #fbf7ee;
+  box-sizing: border-box;
+  opacity: 0;
+  animation: kd-stamp var(--loop) infinite;
+}
+
+@keyframes kd-stamp {
+  0%,
+  64% {
+    opacity: 0;
+    transform: scale(1.9) rotate(-14deg);
+  }
+  68% {
+    opacity: 1;
+    transform: scale(1) rotate(-6deg);
+  }
+  92% {
+    opacity: 1;
+    transform: scale(1) rotate(-6deg);
+  }
+  96%,
+  100% {
+    opacity: 0;
+    transform: scale(1) rotate(-6deg);
+  }
+}
+
+/* ярлик «Кому»: ім'я наче від руки */
+.kd-box-label {
+  position: absolute;
+  left: 6px;
+  top: 38px;
+  width: 50px;
+  height: 28px;
+  padding: 3px 4px;
+  box-sizing: border-box;
+  background: #fbf8f0;
+  border: 1px solid rgba(176, 72, 52, 0.55);
+  color: #23396b;
+  font: italic 600 9px/11px 'Literata', Georgia, serif;
+  white-space: nowrap;
+  overflow: hidden;
+  opacity: 0;
+  animation: kd-label var(--loop) infinite;
+}
+
+.kd-box-label b {
+  display: block;
+  color: #5b5240;
+  font: 700 5.5px/7px 'Courier New', monospace;
+  letter-spacing: 0.06em;
+}
+
+@keyframes kd-label {
+  0%,
+  70% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  76%,
+  92% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  96%,
+  100% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+}
+
+/* Оновлення: на «?» загоряється зелена лампочка, один раз виїжджає аркуш «Оновити / Пізніше» */
+.kd-d-update .kd-case {
+  animation: kd-up-case var(--loop) infinite;
+}
+
+@keyframes kd-up-case {
+  0%,
+  12% {
+    opacity: 1;
+  }
+  22%,
+  60% {
+    opacity: 0.45;
+  }
+  70%,
+  100% {
+    opacity: 1;
+  }
+}
+
+.kd-qbtn {
+  position: absolute;
+  left: 252px;
+  top: 158px;
+  width: 22px;
+  height: 22px;
+  z-index: 5;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 244, 228, 0.25);
+  background: rgba(26, 19, 15, 0.88);
+  color: #f6efe2;
+  font: 700 12px/20px 'Literata', Georgia, serif;
+  text-align: center;
+}
+
+.kd-qbtn::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #67d26a;
+  box-shadow: 0 0 6px 2px rgba(103, 210, 106, 0.75);
+  opacity: 0;
+  animation: kd-lamp var(--loop) infinite;
+}
+
+@keyframes kd-lamp {
+  0%,
+  2% {
+    opacity: 0;
+  }
+  6%,
+  58% {
+    opacity: 1;
+  }
+  64%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.kd-prompt {
+  position: absolute;
+  left: 66px;
+  top: 24px;
+  width: 168px;
+  height: 100px;
+  padding: 10px 12px 0;
+  z-index: 4;
+  border-radius: 5px;
+  background:
+    repeating-linear-gradient(transparent 0 13px, rgba(94, 118, 169, 0.2) 13px 14px),
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+  transform: translateY(190px);
+  animation: kd-prompt var(--loop) infinite;
+}
+
+@keyframes kd-prompt {
+  0%,
+  10% {
+    transform: translateY(190px);
+    animation-timing-function: ease-out;
+  }
+  22%,
+  58% {
+    transform: translateY(0);
+    animation-timing-function: ease-in;
+  }
+  68%,
+  100% {
+    transform: translateY(190px);
+  }
+}
+
+.kd-prompt-line {
+  height: 2px;
+  margin-top: 10px;
+  background: rgba(72, 52, 32, 0.4);
+}
+
+.kd-prompt-line--short {
+  width: 70%;
+}
+
+.kd-prompt-btns {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 6px;
+}
+
+.kd-prompt-btn {
+  height: 17px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(43, 36, 26, 0.45);
+  color: #2b241a;
+  font: 600 8px/15px 'Literata', Georgia, serif;
+  white-space: nowrap;
+}
+
+.kd-prompt-btn--go {
+  border-color: #2b241a;
+  background: #2b241a;
+  color: #f6efe2;
+  animation: kd-prompt-go var(--loop) infinite;
+}
+
+@keyframes kd-prompt-go {
+  0%,
+  48% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50%,
+  53% {
+    transform: scale(0.94);
+    filter: brightness(1.4);
+  }
+  56%,
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+.kd-d-update .kd-cursor {
+  animation: kd-up-cursor var(--loop) infinite;
+}
+
+@keyframes kd-up-cursor {
+  0%,
+  24% {
+    opacity: 0;
+    transform: translate(230px, 175px);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(230px, 175px);
+  }
+  46% {
+    transform: translate(100px, 103px) scale(1);
+  }
+  50% {
+    transform: translate(100px, 103px) scale(0.85);
+  }
+  54% {
+    opacity: 1;
+    transform: translate(100px, 103px) scale(1);
+  }
+  62%,
+  100% {
+    opacity: 0;
+    transform: translate(100px, 140px);
+  }
+}
+
+/* Огляд книжки: поки тримають клавішу, камера йде за курсором — книжка зсувається (типово), а з поворотом камери
+   ще й трохи повертається (look-turn) */
+.kd-d-look .kd-book {
+  animation: kd-look-slide var(--loop) infinite;
+}
+
+.kd-d-look-turn .kd-book {
+  animation: kd-look-book var(--loop) infinite;
+}
+
+@keyframes kd-look-slide {
+  0%,
+  10% {
+    transform: translate(0, 0);
+  }
+  30% {
+    transform: translate(16px, 10px);
+  }
+  55% {
+    transform: translate(-18px, 8px);
+  }
+  74% {
+    transform: translate(0, -10px);
+  }
+  92%,
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes kd-look-book {
+  0%,
+  10% {
+    transform: translate(0, 0) perspective(420px) rotateY(0deg) rotateX(0deg);
+  }
+  30% {
+    transform: translate(16px, 10px) perspective(420px) rotateY(7deg) rotateX(-5deg);
+  }
+  55% {
+    transform: translate(-18px, 8px) perspective(420px) rotateY(-8deg) rotateX(-4deg);
+  }
+  74% {
+    transform: translate(0, -10px) perspective(420px) rotateY(0deg) rotateX(6deg);
+  }
+  92%,
+  100% {
+    transform: translate(0, 0) perspective(420px) rotateY(0deg) rotateX(0deg);
+  }
+}
+
+.kd-d-look .kd-cursor,
+.kd-d-look-turn .kd-cursor {
+  animation: kd-look-cursor var(--loop) infinite;
+}
+
+@keyframes kd-look-cursor {
+  0% {
+    opacity: 0;
+    transform: translate(150px, 118px);
+  }
+  8% {
+    opacity: 1;
+    transform: translate(150px, 118px);
+  }
+  30% {
+    transform: translate(72px, 40px);
+  }
+  55% {
+    transform: translate(232px, 46px);
+  }
+  74% {
+    transform: translate(150px, 138px);
+  }
+  86% {
+    opacity: 1;
+    transform: translate(150px, 118px);
+  }
+  95%,
+  100% {
+    opacity: 0;
+    transform: translate(150px, 118px);
+  }
+}
+
+/* Налаштування керування: клацнули клавішу дії — вона чекає («…»), натиснули K — тепер дія на K; далі перемикач */
+.kd-set {
+  position: absolute;
+  left: 46px;
+  top: 16px;
+  width: 208px;
+  height: 128px;
+  padding: 10px 12px 0;
+  z-index: 2;
+  border-radius: 5px;
+  background:
+    repeating-linear-gradient(transparent 0 13px, rgba(94, 118, 169, 0.2) 13px 14px),
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+}
+
+.kd-set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  border-bottom: 1px dashed rgba(43, 36, 26, 0.18);
+}
+
+.kd-set-name {
+  width: 64px;
+  height: 3px;
+  background: rgba(72, 52, 32, 0.5);
+}
+
+.kd-set-name--long {
+  width: 92px;
+}
+
+.kd-set-name--short {
+  width: 44px;
+}
+
+.kd-set-slot {
+  position: relative;
+  width: 30px;
+  height: 22px;
+}
+
+.kd-set-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid #bfae8c;
+  border-radius: 5px;
+  background: linear-gradient(#fbf6ec, #e9dfca);
+  box-shadow: 0 2px 0 #a39070;
+  color: #2b241a;
+  font: 600 10px 'Literata', Georgia, serif;
+}
+
+.kd-set-slot .kd-set-key {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+.kd-set-key--old {
+  animation: kd-set-old var(--loop) infinite;
+}
+
+.kd-set-key--wait {
+  border-color: #a3402c;
+  background: rgba(196, 90, 66, 0.18);
+  box-shadow: none;
+  color: #8c3222;
+  opacity: 0;
+  animation: kd-set-wait var(--loop) infinite;
+}
+
+.kd-set-key--new {
+  opacity: 0;
+  animation: kd-set-new var(--loop) infinite;
+}
+
+@keyframes kd-set-old {
+  0%,
+  25% {
+    opacity: 1;
+  }
+  26%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes kd-set-wait {
+  0%,
+  25% {
+    opacity: 0;
+  }
+  26%,
+  36% {
+    opacity: 1;
+  }
+  37%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes kd-set-new {
+  0%,
+  36% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  40%,
+  92% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  97%,
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+.kd-set-toggle {
+  display: inline-flex;
+  border: 1px solid rgba(43, 36, 26, 0.35);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.kd-set-opt {
+  width: 26px;
+  height: 14px;
+}
+
+.kd-set-opt + .kd-set-opt {
+  border-left: 1px solid rgba(43, 36, 26, 0.35);
+}
+
+.kd-set-opt--a {
+  animation: kd-set-opt-a var(--loop) infinite;
+}
+
+.kd-set-opt--b {
+  animation: kd-set-opt-b var(--loop) infinite;
+}
+
+@keyframes kd-set-opt-a {
+  0%,
+  64% {
+    background: #2b241a;
+  }
+  66%,
+  100% {
+    background: transparent;
+  }
+}
+
+@keyframes kd-set-opt-b {
+  0%,
+  64% {
+    background: transparent;
+  }
+  66%,
+  100% {
+    background: #2b241a;
+  }
+}
+
+.kd-d-controls .kd-cursor {
+  animation: kd-set-cursor var(--loop) infinite;
+}
+
+@keyframes kd-set-cursor {
+  0% {
+    opacity: 0;
+    transform: translate(150px, 172px);
+  }
+  6% {
+    opacity: 1;
+    transform: translate(150px, 172px);
+  }
+  20% {
+    transform: translate(232px, 52px) scale(1);
+  }
+  24% {
+    transform: translate(232px, 52px) scale(0.85);
+  }
+  28% {
+    transform: translate(232px, 52px) scale(1);
+  }
+  56% {
+    transform: translate(240px, 106px) scale(1);
+  }
+  62% {
+    transform: translate(240px, 106px) scale(0.85);
+  }
+  66% {
+    opacity: 1;
+    transform: translate(240px, 106px) scale(1);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: translate(240px, 106px);
+  }
+}
+
+/* Плавніше: позначки проступають і гаснуть, стрічка перевертає підпис */
+.kd-d-smooth .kd-mark {
+  opacity: 0;
+  animation: kd-sm-mark var(--loop) infinite;
+}
+
+.kd-d-smooth .kd-mark--later {
+  animation-delay: calc(var(--loop) * 0.06);
+}
+
+@keyframes kd-sm-mark {
+  0%,
+  24% {
+    opacity: 0;
+  }
+  36%,
+  68% {
+    opacity: 1;
+  }
+  80%,
+  100% {
+    opacity: 0;
+  }
+}
+
 /* «Живі» клавіші внизу сцени: натискаються саме тоді, коли починається дія */
 .kd-inputs {
   position: absolute;
@@ -2167,6 +3713,31 @@
   }
 }
 
+/* Клавіша, яку тримають (огляд книжки з Shift) */
+.kd-key--held {
+  animation-name: kd-press-hold;
+}
+
+@keyframes kd-press-hold {
+  0%,
+  86%,
+  100% {
+    transform: translateY(0);
+    background: linear-gradient(#f8f2e6, #e4d9c3);
+    box-shadow:
+      0 2px 0 #9c8a66,
+      0 3px 6px rgba(0, 0, 0, 0.35);
+  }
+  3%,
+  82% {
+    transform: translateY(2px);
+    background: linear-gradient(#fff6dc, #f3dfae);
+    box-shadow:
+      0 0 0 #9c8a66,
+      0 0 10px 2px rgba(255, 200, 90, 0.75);
+  }
+}
+
 @keyframes kd-press-twice {
   0%,
   9%,
@@ -2215,5 +3786,84 @@
   .kd-stage *::before {
     animation-play-state: paused !important;
     animation-delay: calc(var(--loop) * -0.5) !important;
+  }
+}
+
+/* Аркуші на лінійці: рядки спершу «пливуть» між лініями — і сідають на них; тоді аркуш росте разом з екраном */
+.kd-lined {
+  position: absolute;
+  left: 86px;
+  top: 30px;
+  width: 128px;
+  height: 108px;
+  border-radius: 4px;
+  background:
+    linear-gradient(to right, transparent 12px, rgba(196, 90, 66, 0.55) 12px 13px, transparent 13px),
+    repeating-linear-gradient(to bottom, transparent 0 13px, rgba(94, 118, 169, 0.5) 13px 14px),
+    #f6f4ed;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45);
+  transform-origin: 50% 50%;
+  animation: kd-lined-grow var(--loop) infinite;
+}
+
+@keyframes kd-lined-grow {
+  0%,
+  45% {
+    transform: scale(0.82);
+  }
+  62%,
+  90% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(0.82);
+  }
+}
+
+.kd-lined-title {
+  position: absolute;
+  left: 36px;
+  top: 23px;
+  width: 56px;
+  height: 4px;
+  border-radius: 1px;
+  background: rgba(72, 52, 32, 0.75);
+  animation: kd-lined-snap var(--loop) infinite;
+}
+
+.kd-lined-text {
+  position: absolute;
+  left: 20px;
+  height: 3px;
+  border-radius: 1px;
+  background: rgba(72, 52, 32, 0.55);
+  animation: kd-lined-snap var(--loop) infinite;
+}
+
+/* клавіша посеред рядка */
+.kd-lined-key {
+  position: absolute;
+  left: 20px;
+  width: 10px;
+  height: 9px;
+  border-radius: 2px;
+  background: linear-gradient(#fbf6ec, #e9dfca);
+  border: 1px solid #bfae8c;
+  box-shadow: 0 1px 0 #a39070;
+  box-sizing: border-box;
+  animation: kd-lined-snap var(--loop) infinite;
+}
+
+@keyframes kd-lined-snap {
+  0%,
+  18% {
+    transform: translateY(-5px);
+  }
+  30%,
+  92% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(-5px);
   }
 }

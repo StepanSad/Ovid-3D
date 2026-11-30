@@ -13,6 +13,7 @@ import {
 import { LICENSE_TEXT } from '../about/licenseText';
 import { useUpdateState } from '../updates/useUpdateState';
 import { useBackdropClose } from './useBackdropClose';
+import { WHATS_NEW_VERSION } from './whatsNew/whatsNew';
 import './AboutDialog.css';
 
 const LICENSE_PARAGRAPHS = licenseParagraphs(LICENSE_TEXT);
@@ -20,12 +21,15 @@ const LICENSE_PARAGRAPHS = licenseParagraphs(LICENSE_TEXT);
 interface AboutDialogProps {
   open: boolean;
   onClose: () => void;
+  /** Відкрити «Що нового» ще раз — для тих, хто проґавив його після оновлення */
+  onShowWhatsNew?: () => void;
 }
 
 // PUBLIC_URL: '' у dev-сервері, '.' у зібраному Electron (homepage "./").
 const LOGO_SRC = `${process.env.PUBLIC_URL || ''}/android-chrome-192x192.png`;
 
-const ExternalLink: React.FC<{ href: string; children: React.ReactNode }> = ({ href, children }) => (
+/** Посилання назовні: відкривається у звичайному браузері, а не у вікні програми */
+export const ExternalLink: React.FC<{ href: string; children: React.ReactNode }> = ({ href, children }) => (
   <a
     className="about-link"
     href={href}
@@ -132,7 +136,7 @@ const UpdateRow: React.FC = () => {
 };
 
 /** Сторінка «Про програму» у стилі паперового бланка Ovid (оверлей і аркуш беруться з BookShelf.css). */
-export const AboutDialog: React.FC<AboutDialogProps> = ({ open, onClose }) => {
+export const AboutDialog: React.FC<AboutDialogProps> = ({ open, onClose, onShowWhatsNew }) => {
   const { t } = useI18n();
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [licenseOpen, setLicenseOpen] = useState(false);
@@ -234,6 +238,13 @@ export const AboutDialog: React.FC<AboutDialogProps> = ({ open, onClose }) => {
             {info ? info.version : '…'}
           </div>
           {runtime && <div className="about-sub">{runtime}</div>}
+          {onShowWhatsNew && (
+            <div className="about-actions">
+              <button type="button" className="about-btn" onClick={onShowWhatsNew}>
+                {t.about.whatsNewButton(WHATS_NEW_VERSION)}
+              </button>
+            </div>
+          )}
         </div>
 
         <UpdateRow />

@@ -56,10 +56,45 @@ import { getShelfTheme, loadShelfThemePref } from './shelfThemes';
 import { ReadingDesk3D } from './ReadingDesk3D';
 import { BookSearchPanel, READING_DOCK_AUTOHIDE_MS, ReadingDock } from './ReadingTools';
 import { useAutoHide } from './useAutoHide';
-import type { PageHighlight } from './bookSearch';
-import { parseFullEpub, LAYOUT_VERSION } from './useBookPages';
+import { buildSearchIndex, rangeHighlights, type PageHighlight } from './bookSearch';
+import {
+  DEFAULT_TOOL_COLORS,
+  PEN_WIDTH,
+  annotationMarks,
+  inkByPage,
+  inkNear,
+  makeInkAnnotation,
+  makeTextAnnotation,
+  isPlaced,
+  mergeMarks,
+  offsetAt,
+  relocateAnnotations,
+  selectionBetween,
+  simplifyStroke,
+  textAnnotationsAt,
+  type Annotation,
+  type AnnotationTool,
+  type ColorTool,
+  type TextAnnotation,
+  type TextPos,
+} from './annotations';
+import { deleteAnnotations, loadAnnotations, putAnnotations } from './annotationStore';
+import { NoteCard, NotesPanel } from './NotesTools';
+import { PANEL_EXIT_MS, usePresence } from './usePresence';
+import { groupByChapter, notesMarkdown } from './notesList';
+import { bookmarkOnSpread, relocateBookmarks, toggleBookmark, type Bookmark } from './bookmarks';
+import { useReadingTimeLeft } from './useReadingTime';
+import { makeRibbonGeometry } from './ribbonGeometry';
+import { TIP_OUT, makeTabTipsGeometry, type TabTip } from './tabTipGeometry';
+import { parseFullEpub, LAYOUT_VERSION, PAGE_FRAME } from './useBookPages';
 import { CONTACT_SHADOW_OPACITY, getContactShadowTexture } from './contactShadow';
+import { ParcelBox3D, type ParcelBoxTexts, type StampApi, type StampCursor } from './ParcelBox3D';
+import type { PlacedStamp } from './stampPlacement';
+import type { StampLabels } from './parcelStamps';
+import { screenRect } from '../../uiScale';
+import type { ParcelStage } from './parcelMotion';
 import { isPdfBuffer } from '../../utils/fileFormat';
+import { getControls, isAction, type ActionId } from '../../controls/controls';
 import './BookShelf3D.css';
 
 export interface BookShelf3DProps {
@@ -88,14 +123,75 @@ export interface BookShelf3DProps {
   ) => void;
   onReadingStateChange?: (isReading: boolean) => void;
   onProgressChange?: (bookUuid: string, progress: number) => void;
+  /** Відкрити налаштування керування (пункт «⋮» під час читання) */
+  onOpenControls?: () => void;
+  /** Посилка з книжками (поділитись / отримати): коробка в кадрі */
+  parcel?: ParcelView | null;
+  /** Покласти книжку в посилку чи вийняти (клік коліщатком по книжці, «+ У посилку» в картці) */
+  onParcel?: (bookUuid: string) => void;
+  /** Анімацію етапу посилки закінчено */
+  onParcelStageDone?: (stage: ParcelStage) => void;
+  /** Стос не влазить у коробку — береться більша (розмір у BOX_SIZES) */
+  onParcelBigger?: (size: number) => void;
+  /** Режим марок: курсор (полиця ловить мишу над кадром) і що коробка вміє сказати про влучання */
+  parcelStampCursor?: React.MutableRefObject<StampCursor>;
+  parcelStampApi?: React.MutableRefObject<StampApi | null>;
+  /** Книжки, що зараз вилітають із розпакованої посилки на полицю */
+  arrivals?: ReadonlySet<string>;
+  /** Накладна посилки: поки вона відкрита, шафу відсунуто праворуч від її колонки (там і коробка) */
+  parcelInsetRef?: React.RefObject<HTMLElement | null>;
+  /** Док полиці: коробка посилки не заходить під нього */
+  dockRef?: React.RefObject<HTMLElement | null>;
+}
+
+/** Посилка для полиці: етап, що в коробці, кому — і написи на коробці */
+export interface ParcelView {
+  stage: ParcelStage;
+  items: string[];
+  addressee: string;
+  texts: ParcelBoxTexts;
+  /** Можна класти книжки (етап пакування) — тоді в картці книжки є «+ У посилку» */
+  packing: boolean;
+  /** Розмір коробки (BOX_SIZES), з якого вона починає: більша, якщо вже перекладали, чи за товщиною отриманих книжок */
+  boxSize?: number;
+  /** Наліплені марки */
+  stamps?: readonly PlacedStamp[];
+  /** Написи наліпок (мова програми) */
+  labels?: StampLabels;
+  /** Режим марок: коробка велика посередині, марки ліпить людина */
+  stampMode?: boolean;
+  /** Обертання закритої коробки (Q/E), у чвертях оберту */
+  turn?: number;
 }
 
 const DRAG_START_PX_MOUSE = 6;
 const DRAG_START_PX_TOUCH = 10;
 const CLOTH_FALLBACK = '#3a3026';
 const RIBBON_RED = '#a63d2b';
+
+/** Дії керування, що вмикають інструменти нотаток (клавіші — в налаштуваннях керування, src/controls) */
+const TOOL_OF_ACTION: [ActionId, AnnotationTool][] = [
+  ['toolHighlight', 'highlight'],
+  ['toolUnderline', 'underline'],
+  ['toolStrike', 'strike'],
+  ['toolNote', 'note'],
+  ['toolPen', 'pen'],
+  ['toolEraser', 'eraser'],
+];
 const MIN_ZOOM = 2.5;
 const FOCUSED_MIN_ZOOM = 4.4;
+/**
+ * Поки посилка в кадрі, шафу не наближаємо ближче, ніж кадр, з яким посилка відкривається (і не ближче, ніж до вибраної
+ * книжки): шафа не підступає впритул до коробки, книжки не стають велетенськими поруч із нею, а копія, що летить у
+ * коробку, не стартує на пів екрана. Відходити далі — можна.
+ */
+const PARCEL_MIN_ZOOM = FOCUSED_MIN_ZOOM;
+
+/** Найближче, куди можна наблизитись: вибрана книжка чи посилка в кадрі (fitZ — перший кадр під книжки) — не впритул */
+function nearestZoom(focused: boolean, parcelOpen: boolean, fitZ: number): number {
+  if (focused) return FOCUSED_MIN_ZOOM;
+  return parcelOpen ? Math.max(PARCEL_MIN_ZOOM, fitZ) : MIN_ZOOM;
+}
 const OPEN_FOCUS_BIAS = 0.6;
 /** Скільки стіни видно довкола шафи, коли її віддалити повністю. */
 const ROOM_MARGIN_X = 1.6;
@@ -177,6 +273,15 @@ function useArtTexture(
   return loaded ?? neutral ?? fallback;
 }
 
+/** Кінчики закладок висуваються, коли книжку повернуто обкладинкою хоча б на цю частку */
+const TIPS_TURNED = 0.75;
+/** Швидкість висування й ховання кінчиків (1/с): ~90 % шляху за 0.25 с і 0.2 с */
+const TIPS_OUT_RATE = 9;
+const TIPS_IN_RATE = 12;
+/** Схований кінчик — на стільки глибше в сторінках (до корінця), що й зовні його не видно */
+const TIPS_HIDE = TIP_OUT + 0.002;
+const TIPS_HIDDEN_POS: [number, number, number] = [0, 0, TIPS_HIDE];
+
 function BookMesh({
   book,
   position,
@@ -201,12 +306,17 @@ function BookMesh({
   row,
   onHoldStart,
   isClickBlocked,
+  onParcel,
+  onRegister,
+  arrivalFrom,
 }: any) {
   const { camera, gl } = useThree();
   const group = useRef<THREE.Group>(null);
   const mesh = useRef<THREE.Mesh>(null);
   const contact = useRef<THREE.Mesh>(null);
   const [hovered, setHovered] = useState(false);
+  /** Вилітає з посилки: летить повільніше й дугою, доки не стане на місце */
+  const arriving = useRef(false);
 
   const jitter = useMemo(() => {
     const rand = seededRandom(book.uuid);
@@ -239,6 +349,14 @@ function BookMesh({
   const justDragged = useRef(false);
 
   const handlePointerDown = useCallback((e: ThreeEvent<PointerEvent>) => {
+    // клік коліщатком — книжка (копія) летить у посилку; без автопрокрутки Chromium
+    if (e.button === 1) {
+      if (isModalOpen || processing || !onParcel) return;
+      e.stopPropagation();
+      e.nativeEvent.preventDefault();
+      onParcel(book.uuid);
+      return;
+    }
     if (isModalOpen || !draggable || processing) return;
     if (dragPointerId.current !== null) return;
     e.stopPropagation();
@@ -247,7 +365,7 @@ function BookMesh({
     dragPointerId.current = e.pointerId;
     // Затиснути книжку, не рухаючи мишу, — перегородка поруч із нею (рух скасовує й перетворюється на перетягування)
     onHoldStart?.(e, 'add-divider', { row, x: e.point.x });
-  }, [draggable, processing, dragPointerId, isModalOpen, onHoldStart, row]);
+  }, [draggable, processing, dragPointerId, isModalOpen, onHoldStart, row, onParcel, book.uuid]);
 
   const handlePointerMove = useCallback((e: ThreeEvent<PointerEvent>) => {
     if (isModalOpen) return;
@@ -351,12 +469,30 @@ function BookMesh({
   }, [cloth]);
   const dim = useRef(1);
 
-  const ribbonMat = useMemo(() => new THREE.MeshStandardMaterial({ color: RIBBON_RED, roughness: 0.55 }), []);
-  useEffect(() => () => ribbonMat.dispose(), [ribbonMat]);
-  const ribbonBase = useMemo(() => new THREE.Color(RIBBON_RED), []);
-
   const glRef = useThree((s) => s.gl);
   const bookEnvMap = useMemo(() => getStudioEnvMap(glRef), [glRef]);
+
+  // Атласна стрічка-ляссе: легкий блиск від студійного оточення, видно з обох боків (вона тонка й перегинається)
+  const ribbonMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: RIBBON_RED,
+        roughness: 0.42,
+        metalness: 0.02,
+        envMap: bookEnvMap,
+        envMapIntensity: 0.3,
+        side: THREE.DoubleSide,
+      }),
+    [bookEnvMap]
+  );
+  useEffect(() => () => ribbonMat.dispose(), [ribbonMat]);
+  const ribbonBase = useMemo(() => new THREE.Color(RIBBON_RED), []);
+  // Кінчики закладок на боковому зрізі: колір — у вершинах, матеріал лише затемнює разом із книжкою
+  const tipMat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }), []);
+  useEffect(() => () => tipMat.dispose(), [tipMat]);
+  const tipsRef = useRef<THREE.Mesh>(null);
+  /** Наскільки кінчики визирають (0 — сховані між сторінками, 1 — на місці) */
+  const tipsOut = useRef(0);
   const initBook = useRef(getShelfTheme(loadShelfThemePref()).book);
   const bookTint = useRef(new THREE.Color(initBook.current.tint));
   const bookLift = useRef(initBook.current.lift);
@@ -378,14 +514,26 @@ function BookMesh({
   }, [hovered, isModalOpen]);
 
   useEffect(() => {
-    group.current?.position.set(position[0], restY, restZ);
+    // книжка з посилки вилітає з коробки й сама долітає на своє місце (кадр нижче веде її до цілі)
+    const from = arrivalFrom?.current as THREE.Vector3 | null | undefined;
+    if (from) {
+      group.current?.position.copy(from);
+      group.current?.scale.setScalar(0.55);
+      arriving.current = true;
+    } else group.current?.position.set(position[0], restY, restZ);
   }, []);
+
+  // посилці потрібна сітка книжки (її копія летить у коробку)
+  useEffect(() => {
+    onRegister?.(book.uuid, mesh.current);
+    return () => onRegister?.(book.uuid, null);
+  }, [onRegister, book.uuid]);
 
   useFrame((state, delta) => {
     const g = group.current;
     if (!g) return;
     const isDragging = draggingUuid.current === book.uuid;
-    const k = 1 - Math.exp(-delta * (isDragging ? 20 : 7));
+    const k = 1 - Math.exp(-delta * (isDragging ? 20 : arriving.current ? 3.2 : 7));
 
     let tx = position[0];
     let ty = restY;
@@ -428,12 +576,29 @@ function BookMesh({
       tz = position[2] + 0.46;
     }
 
+    if (arriving.current) {
+      // дуга: поки далеко — трохи вище за ціль
+      const far = Math.hypot(tx - g.position.x, ty - g.position.y, tz - g.position.z);
+      ty += Math.min(0.5, far * 0.3);
+      if (far < 0.03) arriving.current = false;
+    }
     g.position.x += (tx - g.position.x) * k;
     g.position.y += (ty - g.position.y) * k;
     g.position.z += (tz - g.position.z) * k;
     g.rotation.y += (ry - g.rotation.y) * k;
     g.rotation.z += (rz - g.rotation.z) * k;
     g.scale.setScalar(g.scale.x + (ts - g.scale.x) * k);
+
+    // Кінчики закладок висуваються з бокового зрізу, коли взята книжка вже майже повернулась обкладинкою (зріз —
+    // праворуч, до нас), і ховаються назад, щойно її відпустили
+    const tm = tipsRef.current;
+    if (tm) {
+      const turned = selected && !isDragging && g.rotation.y < -Math.PI / 2 * TIPS_TURNED;
+      const kt = 1 - Math.exp(-Math.min(delta, 0.1) * (turned ? TIPS_OUT_RATE : TIPS_IN_RATE));
+      tipsOut.current += ((turned ? 1 : 0) - tipsOut.current) * kt;
+      tm.position.z = (1 - tipsOut.current) * TIPS_HIDE;
+      tm.visible = tipsOut.current > 0.002;
+    }
 
     // Контактна тінь на дошці зникає, коли книжку вибрано чи перетягують (вона більше не стоїть на дошці)
     const c = contact.current;
@@ -463,11 +628,41 @@ function BookMesh({
         if (i === 0 || i === 1 || i === 4) mats[i].envMapIntensity = bookSheen.current;
       }
       ribbonMat.color.setRGB(ribbonBase.r * bright, ribbonBase.g * bright, ribbonBase.b * bright);
+      // кінчики — той самий папір, що й зріз: тон теми теж
+      tipMat.color.setRGB(bright * tint.r * lift, bright * tint.g * lift, bright * tint.b * lift);
     }
   });
 
   const geometry = useMemo(() => new RoundedBoxGeometry(width, bookHeight, bookDepth, 2, 0.022), [width, bookHeight, bookDepth]);
   useEffect(() => () => geometry.dispose(), [geometry]);
+
+  // Стрічка-ляссе на книжці, яку зараз читаєш: з верхнього зрізу через край і вниз по корінцю, трохи вбік від назви
+  const ribbonGeo = useMemo(() => {
+    if (!isRecent) return null;
+    const ribbonW = THREE.MathUtils.clamp(width * 0.11, 0.012, 0.022);
+    return makeRibbonGeometry({
+      width: ribbonW,
+      top: bookHeight / 2,
+      front: bookDepth / 2,
+      inset: 0.09,
+      bend: 0.022,
+      hang: bookHeight * 0.3,
+      notch: ribbonW * 0.8,
+      lift: 0.003,
+      offsetX: width * 0.22,
+    });
+  }, [isRecent, width, bookHeight, bookDepth]);
+  useEffect(() => () => ribbonGeo?.dispose(), [ribbonGeo]);
+
+  // Кінчики закладок на боковому зрізі (у картці редагування їх можна сховати — тоді список порожній). На полиці зріз
+  // дивиться в стінку; видно, коли книжку взяли. Ключ-рядок: масив щоразу новий, а геометрію варто перебудовувати
+  // лише тоді, коли закладки справді змінилися.
+  const tipsKey = JSON.stringify(book.bookmarkTips ?? []);
+  const tipsGeo = useMemo(
+    () => makeTabTipsGeometry(JSON.parse(tipsKey) as TabTip[], { width, height: bookHeight, depth: bookDepth }),
+    [tipsKey, width, bookHeight, bookDepth]
+  );
+  useEffect(() => () => tipsGeo?.dispose(), [tipsGeo]);
 
   return (
     <group ref={group}>
@@ -526,15 +721,20 @@ function BookMesh({
         <meshStandardMaterial attach="material-4" map={spineTex} roughness={0.44} envMap={bookEnvMap} envMapIntensity={initBook.current.sheen * 1.3} />
         <meshStandardMaterial attach="material-5" map={pagesTex.fore} roughness={0.9} />
       </mesh>
-      {isRecent && !processing && (
-        <group>
-          <mesh material={ribbonMat} position={[0, bookHeight / 2 + 0.004, bookDepth / 2 - 0.045]}>
-            <boxGeometry args={[Math.min(0.026, width * 0.55), 0.008, 0.09]} />
-          </mesh>
-          <mesh material={ribbonMat} position={[0, bookHeight / 2 - 0.058, bookDepth / 2 + 0.006]}>
-            <boxGeometry args={[Math.min(0.026, width * 0.55), 0.12, 0.006]} />
-          </mesh>
-        </group>
+      {isRecent && !processing && ribbonGeo && (
+        <mesh geometry={ribbonGeo} material={ribbonMat} castShadow receiveShadow raycast={() => null} />
+      )}
+      {!processing && tipsGeo && (
+        <mesh
+          ref={tipsRef}
+          geometry={tipsGeo}
+          material={tipMat}
+          position={TIPS_HIDDEN_POS}
+          visible={false}
+          castShadow
+          receiveShadow
+          raycast={() => null}
+        />
       )}
     </group>
   );
@@ -724,10 +924,17 @@ interface CameraRigProps {
   isModalOpen?: boolean;
   /** Під час розтягування камера стоїть, щоб край ішов точно за мишею. */
   frozen: boolean;
+  /** Колонка ліворуч (накладна посилки): кадр зсувається праворуч від її правого краю */
+  insetRef?: React.RefObject<HTMLElement | null>;
+  /** Посилка в кадрі: ближче за PARCEL_MIN_ZOOM не наближаємо */
+  parcelOpen?: boolean;
 }
 
-function CameraRig({ focused, isReading, bounds, content, openFocus, isModalOpen, frozen }: CameraRigProps) {
+function CameraRig({ focused, isReading, bounds, content, openFocus, isModalOpen, frozen, insetRef, parcelOpen = false }: CameraRigProps) {
   const { camera, gl, size } = useThree();
+  /** Зсув кадру праворуч (px), коли ліворуч відкрита посилка: книжки не ховаються за накладною й коробкою */
+  const insetShift = useRef(0);
+  const insetProbe = useMemo(() => new THREE.Vector3(), []);
   const zoom = useRef<number | null>(null);
   const userZoomed = useRef(false);
   const openLean = useRef(1);
@@ -737,6 +944,8 @@ function CameraRig({ focused, isReading, bounds, content, openFocus, isModalOpen
   openFocusRef.current = openFocus;
   const frozenRef = useRef(frozen);
   frozenRef.current = frozen;
+  const parcelOpenRef = useRef(parcelOpen);
+  parcelOpenRef.current = parcelOpen;
 
   const tanHalf = Math.tan((38 / 2) * (Math.PI / 180));
   const aspect = size.width / size.height;
@@ -770,6 +979,9 @@ function CameraRig({ focused, isReading, bounds, content, openFocus, isModalOpen
     return THREE.MathUtils.clamp(Math.max(zForWidth, zForHeight), MIN_ZOOM, maxZoom);
   }, [content, bounds.left, bounds.right, bounds.top, tanHalf, aspect, maxZoom]);
 
+  const fitZRef = useRef(fitZ);
+  fitZRef.current = fitZ;
+
   const preFocusZoom = useRef<number | null>(null);
 
   useEffect(() => {
@@ -793,7 +1005,7 @@ function CameraRig({ focused, isReading, bounds, content, openFocus, isModalOpen
       e.preventDefault();
       userZoomed.current = true;
       leanReleased.current = true;
-      const minZ = focused ? FOCUSED_MIN_ZOOM : MIN_ZOOM;
+      const minZ = nearestZoom(focused, parcelOpenRef.current, fitZRef.current);
       zoom.current = THREE.MathUtils.clamp((zoom.current ?? 6) + e.deltaY * 0.005 * Math.max(1, (zoom.current ?? 6) / 8), minZ, maxZoomRef.current);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -803,9 +1015,21 @@ function CameraRig({ focused, isReading, bounds, content, openFocus, isModalOpen
   useFrame((state, delta) => {
     if (isModalOpen || isReading || frozenRef.current) return;
 
-    const minZ = focused ? FOCUSED_MIN_ZOOM : MIN_ZOOM;
+    const minZ = nearestZoom(focused, parcelOpenRef.current, fitZRef.current);
+    // посилку відкрили, коли шафа була ближче: відходимо до межі (і зум людини теж — без «мертвої зони» коліщатка)
+    if (parcelOpenRef.current && !focused && zoom.current !== null && zoom.current < minZ) zoom.current = minZ;
     let z = THREE.MathUtils.clamp(zoom.current ?? fitZ, minZ, maxZoomRef.current);
     if (focused) z = Math.max(z, FOCUSED_MIN_ZOOM);
+
+    // Посилка відкрита: ліва колонка (накладна й коробка) зайнята. Книжки мають уміститися праворуч від неї —
+    // якщо ні, камера відходить рівно настільки, щоб умістилися (вибраний зум людини не чіпаємо: лише цей кадр)
+    const insetEl = insetRef?.current;
+    const inset = insetEl ? Math.max(0, screenRect(insetEl).right - gl.domElement.getBoundingClientRect().left + 16) : 0;
+    if (inset > 0 && content) {
+      const freeW = Math.max(80, size.width - inset - 24);
+      const zFree = ((content.maxX - content.minX) / 2 + 0.3) / (tanHalf * (freeW / size.height));
+      z = Math.max(z, Math.min(zFree, maxZoomRef.current));
+    }
 
     const visHalfH = tanHalf * z;
     const visHalfW = visHalfH * aspect;
@@ -842,6 +1066,24 @@ function CameraRig({ focused, isReading, bounds, content, openFocus, isModalOpen
     camera.position.y += (ty - camera.position.y) * k;
     camera.position.z += (z - camera.position.z) * k;
     camera.lookAt(camera.position.x, camera.position.y, 0);
+
+    // Як стіл від шухляди пошуку: кадр зсувається праворуч рівно настільки, щоб жодна книжка не була під накладною
+    // (і не далі, ніж дозволяє правий край екрана). Міряємо, де книжки без зсуву, за справжньою проєкцією.
+    const cam = camera as THREE.PerspectiveCamera;
+    let wantShift = 0;
+    if (inset > 0 && content) {
+      cam.clearViewOffset();
+      cam.updateMatrixWorld();
+      const midY = (content.minY + content.maxY) / 2;
+      const toPx = (x: number) => ((insetProbe.set(x, midY, BOOK_DEPTH / 2).project(cam).x + 1) / 2) * size.width;
+      const left = toPx(content.minX - 0.06);
+      const right = toPx(content.maxX + 0.06);
+      wantShift = Math.max(0, Math.min(inset - left, size.width - 16 - right));
+    }
+    insetShift.current += (wantShift - insetShift.current) * (1 - Math.exp(-delta * 7));
+    if (wantShift === 0 && insetShift.current < 0.5) insetShift.current = 0;
+    if (insetShift.current > 0) cam.setViewOffset(size.width, size.height, -insetShift.current, 0, size.width, size.height);
+    else if (cam.view?.enabled) cam.clearViewOffset();
   });
 
   return null;
@@ -878,9 +1120,27 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
   onMoveBook,
   onReadingStateChange,
   onProgressChange,
+  onOpenControls,
+  parcel,
+  onParcel,
+  onParcelStageDone,
+  onParcelBigger,
+  parcelStampCursor,
+  parcelStampApi,
+  arrivals,
+  parcelInsetRef,
+  dockRef,
 }) => {
   const { t } = useI18n();
   const [spineRatios, setSpineRatios] = useState<Map<string, number>>(new Map());
+  // посилка: сітки книжок (копія летить у коробку) і точка коробки (звідти вилітають отримані книжки)
+  const bookMeshes = useRef(new Map<string, THREE.Mesh>());
+  const registerBookMesh = useCallback((uuid: string, mesh: THREE.Mesh | null) => {
+    if (mesh) bookMeshes.current.set(uuid, mesh);
+    else bookMeshes.current.delete(uuid);
+  }, []);
+  const getBookMesh = useCallback((uuid: string) => bookMeshes.current.get(uuid) ?? null, []);
+  const parcelAnchor = useRef<THREE.Vector3 | null>(null);
   const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
   const [readingBook, setReadingBook] = useState<BookRecord | null>(null);
   const [parsingProgress, setParsingProgress] = useState<number | null>(null);
@@ -908,9 +1168,14 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
     setSearchQuery('');
     setSearchHighlights(null);
     searchKeptOnRef.current = null;
+    setNotesOpen(false);
   }, [readingBook?.uuid]);
 
+  // Шухляда «Нотатки в книжці» (L, «⋮»): на місці пошуку, тож відкрита щонайбільше одна з двох
+  const [notesOpen, setNotesOpen] = useState(false);
+
   const openSearch = useCallback(() => {
+    setNotesOpen(false);
     setSearchOpen(true);
     setSearchFocus((n) => n + 1);
   }, []);
@@ -924,6 +1189,390 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
     searchJumpRef.current?.(page);
   }, []);
 
+  // Закладки-язички: ставляться на розворот (B чи «⋮»), зберігаються в записі книги
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
+  const bookmarksRef = useRef(bookmarks);
+  bookmarksRef.current = bookmarks;
+  const readingBookRef = useRef(readingBook);
+  readingBookRef.current = readingBook;
+  /** Лівий аркуш поточного розвороту — для підпису «Закласти / Прибрати» в меню */
+  const [readingSpread, setReadingSpread] = useState(0);
+  // Скільки лишилося до кінця розділу — за власною швидкістю читання (підпис у доку)
+  const timeLeft = useReadingTimeLeft(readingBook, readingSpread);
+
+  // лише коли відкрили іншу книгу (запис — з ref: він той самий, що й на цьому рендері)
+  useEffect(() => {
+    const book = readingBookRef.current;
+    if (!book) {
+      setBookmarks([]);
+      return;
+    }
+    // Книгу могли перевьорстати (нова розмітка): закладки знаходимо за текстом і зберігаємо нові сторінки
+    const { bookmarks: list, changed } = relocateBookmarks(book.bookmarks ?? [], book.parsedPages ?? []);
+    setBookmarks(list);
+    if (changed && book.id != null) void db.books.update(book.id, { bookmarks: list });
+  }, [readingBook?.uuid]);
+
+  const toggleBookmarkHere = useCallback(() => {
+    const book = readingBookRef.current;
+    if (!book) return;
+    const next = toggleBookmark(bookmarksRef.current, readingSpreadRef.current, book.parsedPages ?? [], Date.now());
+    setBookmarks(next);
+    if (book.id != null) void db.books.update(book.id, { bookmarks: next });
+  }, []);
+
+  // ── Нотатки: маркер, підкреслення, закреслення, ручка й гумка (клавіші H U X P E, док читання) ──
+  const [tool, setTool] = useState<AnnotationTool | null>(null);
+  const [toolColors, setToolColors] = useState<Record<ColorTool, string>>(DEFAULT_TOOL_COLORS);
+  const [annotations, setAnnotations] = useState<Annotation[]>([]);
+  /** Виділення, яке зараз тягнуть інструментом (діапазон тексту книжки) */
+  const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+  const annotationsRef = useRef(annotations);
+  annotationsRef.current = annotations;
+  const toolRef = useRef(tool);
+  toolRef.current = tool;
+  /** З чим Ctrl+E вмикає нотатки: останній інструмент, яким позначали (гумку не запам'ятовуємо) */
+  const lastToolRef = useRef<AnnotationTool>('highlight');
+  useEffect(() => {
+    if (tool && tool !== 'eraser') lastToolRef.current = tool;
+  }, [tool]);
+  const toolColorsRef = useRef(toolColors);
+  toolColorsRef.current = toolColors;
+  /** Кроки для Ctrl+Z: які позначки додано (прибрати) чи стерто (повернути); один прохід гумки — один крок */
+  const undoRef = useRef<{ added?: Annotation[]; removed?: Annotation[]; eraseStroke?: number }[]>([]);
+  /** Новий список позначок — одразу і в ref: гумка за один рух миші може зачепити ту саму позначку кілька разів */
+  const commitAnnotations = useCallback((next: Annotation[]) => {
+    annotationsRef.current = next;
+    setAnnotations(next);
+  }, []);
+
+  // Текст книжки так, як його читають (той самий індекс, що й для пошуку): у ньому живуть текстові позначки
+  const readingPages = readingBook?.parsedPages;
+  const textIndex = useMemo(() => (readingPages && readingPages.length > 0 ? buildSearchIndex(readingPages) : null), [readingPages]);
+  const textIndexRef = useRef(textIndex);
+  textIndexRef.current = textIndex;
+
+  // Відкрили книжку — її позначки; після перевьорстки знаходимо їх на нових місцях і зберігаємо
+  useEffect(() => {
+    setTool(null);
+    setSelection(null);
+    undoRef.current = [];
+    const uuid = readingBook?.uuid;
+    if (!uuid) {
+      setAnnotations([]);
+      return;
+    }
+    let alive = true;
+    loadAnnotations(uuid)
+      .then((list) => {
+        if (!alive) return;
+        const index = textIndexRef.current;
+        if (index && list.length > 0) {
+          const { annotations: placed, changed } = relocateAnnotations(index, readingBookRef.current?.parsedPages ?? [], list);
+          setAnnotations(placed);
+          if (changed.length > 0) void putAnnotations(changed);
+        } else {
+          setAnnotations(list);
+        }
+      })
+      .catch((err) => console.warn('Не вдалося прочитати позначки:', err));
+    return () => {
+      alive = false;
+    };
+  }, [readingBook?.uuid]);
+
+  const addAnnotations = useCallback(
+    (list: Annotation[]) => {
+      if (list.length === 0) return;
+      commitAnnotations([...annotationsRef.current, ...list]);
+      undoRef.current.push({ added: list });
+      void putAnnotations(list);
+    },
+    [commitAnnotations]
+  );
+
+  /** Стерти позначки; ті, що стерто тим самим проходом гумки (eraseStroke), скасовуються разом */
+  const removeAnnotations = useCallback(
+    (list: Annotation[], eraseStroke?: number) => {
+      const ids = new Set(list.map((a) => a.id));
+      const removed = annotationsRef.current.filter((a) => ids.has(a.id));
+      if (removed.length === 0) return;
+      commitAnnotations(annotationsRef.current.filter((a) => !ids.has(a.id)));
+      const last = undoRef.current[undoRef.current.length - 1];
+      if (eraseStroke != null && last?.removed && last.eraseStroke === eraseStroke) last.removed.push(...removed);
+      else undoRef.current.push({ removed, eraseStroke });
+      void deleteAnnotations(removed.map((a) => a.id));
+    },
+    [commitAnnotations]
+  );
+
+  /** Ctrl+Z: прибрати останню позначку або повернути стерте */
+  const undoAnnotation = useCallback(() => {
+    const step = undoRef.current.pop();
+    if (!step) return;
+    if (step.added) {
+      const ids = new Set(step.added.map((a) => a.id));
+      commitAnnotations(annotationsRef.current.filter((a) => !ids.has(a.id)));
+      void deleteAnnotations(Array.from(ids));
+    }
+    if (step.removed) {
+      const back = step.removed;
+      const ids = new Set(back.map((a) => a.id));
+      commitAnnotations([...annotationsRef.current.filter((a) => !ids.has(a.id)), ...back]);
+      void putAnnotations(back);
+    }
+  }, [commitAnnotations]);
+
+  // Виділення побуквенно міняється на кожній букві: сторінку з ним перемальовуємо не частіше за раз на кадр
+  const pendingSelection = useRef<{ start: number; end: number } | null>(null);
+  const selectionFrame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(selectionFrame.current), []);
+
+  // Картка нотатки на полях: нова (до виділеного тексту) чи наявна (клік по ній на сторінці або в шухляді).
+  // seq — номер відкриття: картка, що ще зникає, не оживає для іншої нотатки зі старим текстом
+  const [noteCard, setNoteCard] = useState<
+    | { mode: 'new'; range: { start: number; end: number }; color: string; seq: number }
+    | { mode: 'edit'; id: string; seq: number }
+    | null
+  >(null);
+  const noteCardRef = useRef(noteCard);
+  noteCardRef.current = noteCard;
+  const noteCardSeq = useRef(0);
+
+  const handleTextDrag = useCallback(
+    (anchor: TextPos, focus: TextPos, done: boolean) => {
+      const index = textIndexRef.current;
+      const book = readingBookRef.current;
+      const kind = toolRef.current;
+      if (!index || !book || (kind !== 'highlight' && kind !== 'underline' && kind !== 'strike' && kind !== 'note')) {
+        cancelAnimationFrame(selectionFrame.current);
+        selectionFrame.current = 0;
+        setSelection(null);
+        return;
+      }
+      // Нотатка: виділене лишається на сторінці, поки пишуть у картці
+      if (kind === 'note' && done) {
+        cancelAnimationFrame(selectionFrame.current);
+        selectionFrame.current = 0;
+        const range = selectionBetween(index, anchor, focus);
+        setSelection(range);
+        if (range) setNoteCard({ mode: 'new', range, color: toolColorsRef.current.note, seq: ++noteCardSeq.current });
+        return;
+      }
+      const range = selectionBetween(index, anchor, focus);
+      if (!done) {
+        pendingSelection.current = range;
+        if (!selectionFrame.current) {
+          selectionFrame.current = requestAnimationFrame(() => {
+            selectionFrame.current = 0;
+            const next = pendingSelection.current;
+            setSelection((prev) => (prev && next && prev.start === next.start && prev.end === next.end ? prev : next));
+          });
+        }
+        return;
+      }
+      cancelAnimationFrame(selectionFrame.current);
+      selectionFrame.current = 0;
+      setSelection(null);
+      if (range) addAnnotations([makeTextAnnotation(index, book.uuid, kind, toolColorsRef.current[kind], range.start, range.end, Date.now())]);
+    },
+    [addAnnotations]
+  );
+
+  const closeNoteCard = useCallback(() => {
+    setNoteCard(null);
+    setSelection(null);
+  }, []);
+
+  /** Зберегти нотатку з картки: нову — як позначку, наявну — з новим текстом */
+  const saveNote = useCallback(
+    (text: string) => {
+      const card = noteCardRef.current;
+      const index = textIndexRef.current;
+      const book = readingBookRef.current;
+      if (!card || !book) return;
+      if (card.mode === 'new') {
+        if (index) {
+          const note: TextAnnotation = {
+            ...makeTextAnnotation(index, book.uuid, 'note', card.color, card.range.start, card.range.end, Date.now()),
+            note: text,
+          };
+          addAnnotations([note]);
+        }
+      } else {
+        const current = annotationsRef.current.find((a) => a.id === card.id);
+        if (current && current.kind === 'note') {
+          const updated: TextAnnotation = { ...current, note: text };
+          commitAnnotations(annotationsRef.current.map((a) => (a.id === updated.id ? updated : a)));
+          void putAnnotations([updated]);
+        }
+      }
+      setNoteCard(null);
+      setSelection(null);
+    },
+    [addAnnotations, commitAnnotations]
+  );
+
+  const deleteNote = useCallback(() => {
+    const card = noteCardRef.current;
+    if (card?.mode !== 'edit') return;
+    const current = annotationsRef.current.find((a) => a.id === card.id);
+    if (current) removeAnnotations([current]);
+    setNoteCard(null);
+  }, [removeAnnotations]);
+
+  const openNote = useCallback((id: string) => {
+    setSelection(null);
+    const open = noteCardRef.current;
+    // ця сама нотатка вже відкрита — лишаємо картку з усім, що в ній набрали
+    if (open?.mode === 'edit' && open.id === id) return;
+    setNoteCard({ mode: 'edit', id, seq: ++noteCardSeq.current });
+  }, []);
+
+  /** Клік по тексту без інструмента: якщо там нотатка — відкрити найновішу */
+  const handleNoteAt = useCallback(
+    (pos: TextPos): boolean => {
+      const index = textIndexRef.current;
+      if (!index) return false;
+      const off = offsetAt(index, pos);
+      if (off == null) return false;
+      const notes = [...textAnnotationsAt(annotationsRef.current, off), ...textAnnotationsAt(annotationsRef.current, off - 1)]
+        .filter((a) => a.kind === 'note')
+        .sort((a, b) => b.createdAt - a.createdAt);
+      if (notes.length === 0) return false;
+      openNote(notes[0].id);
+      return true;
+    },
+    [openNote]
+  );
+
+  /** Цитата позначки так, як вона в книжці (якщо текст на місці), інакше — збережена */
+  const quoteOf = useCallback(
+    (a: Annotation): string => {
+      if (a.kind === 'ink') return '';
+      return textIndex && isPlaced(textIndex, a) ? textIndex.text.slice(a.start, a.end) : a.quote;
+    },
+    [textIndex]
+  );
+
+  const toggleNotesPanel = useCallback(() => {
+    setNotesOpen((open) => {
+      if (!open) setSearchOpen(false);
+      return !open;
+    });
+  }, []);
+
+  /** Перейти з шухляди до позначки (стрічка стає «↩ НАЗАД»); нотатку ще й відкрити */
+  const jumpToAnnotation = useCallback(
+    (a: Annotation) => {
+      searchJumpRef.current?.(a.page);
+      if (a.kind === 'note') openNote(a.id);
+    },
+    [openNote]
+  );
+
+  /** Усі позначки книжки — у файл Markdown («Назва — нотатки.md») */
+  const exportNotes = useCallback(() => {
+    const book = readingBookRef.current;
+    if (!book) return;
+    const r = t.reader;
+    const md = notesMarkdown(book.title, book.author, groupByChapter(annotationsRef.current, book.toc), quoteOf, {
+      page: r.notesPage,
+      kinds: r.notesKinds,
+      ink: r.notesInk,
+      beforeChapters: r.notesBeforeChapters,
+    });
+    const safeTitle = (book.title || 'Ovid').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80);
+    const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${safeTitle} — ${r.notesFileSuffix}.md`;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60 * 1000);
+  }, [quoteOf, t]);
+
+  const noteCardData = useMemo(() => {
+    if (!noteCard) return null;
+    if (noteCard.mode === 'new') {
+      return {
+        key: noteCard.seq,
+        quote: textIndex ? textIndex.text.slice(noteCard.range.start, noteCard.range.end) : '',
+        initial: '',
+        isNew: true,
+        color: noteCard.color,
+      };
+    }
+    const a = annotations.find((x) => x.id === noteCard.id);
+    if (!a || a.kind !== 'note') return null;
+    return { key: noteCard.seq, quote: quoteOf(a), initial: a.note ?? '', isNew: false, color: a.color };
+  }, [noteCard, annotations, textIndex, quoteOf]);
+
+  // Шухляди й картка закриваються плавно: ще мить на екрані з класом closing
+  const searchShown = usePresence(!!readingBook && searchOpen, PANEL_EXIT_MS);
+  const notesShown = usePresence(!!readingBook && notesOpen && !searchOpen, PANEL_EXIT_MS);
+  const noteCardShown = usePresence(readingBook ? noteCardData : null, PANEL_EXIT_MS);
+
+  const handleInkStroke = useCallback(
+    (page: number, points: number[]) => {
+      const book = readingBookRef.current;
+      if (!book || toolRef.current !== 'pen') return;
+      const pts = simplifyStroke(points, PAGE_FRAME.canvasWidth, PAGE_FRAME.canvasHeight);
+      if (pts.length < 4) return;
+      addAnnotations([makeInkAnnotation(book.uuid, book.parsedPages ?? [], page, toolColorsRef.current.pen, PEN_WIDTH, pts, Date.now())]);
+    },
+    [addAnnotations]
+  );
+
+  /** Гумка: стирає те, по чому провели, — позначку під словом і штрихи поруч */
+  const handleErase = useCallback(
+    (page: number, pos: TextPos | null, x: number, y: number, stroke?: number, noteId?: string | null) => {
+      const index = textIndexRef.current;
+      const list = annotationsRef.current;
+      const hits = new Map<string, Annotation>();
+      // гумкою по нотатці на полях — стерти й нотатку
+      const marginNote = noteId ? list.find((a) => a.id === noteId) : undefined;
+      if (marginNote) hits.set(marginNote.id, marginNote);
+      if (index && pos?.onLine) {
+        const off = offsetAt(index, pos);
+        if (off != null) {
+          // курсор — між символами: позначка може бути й ліворуч, і праворуч від нього
+          for (const a of textAnnotationsAt(list, off)) hits.set(a.id, a);
+          for (const a of textAnnotationsAt(list, off - 1)) hits.set(a.id, a);
+        }
+      }
+      for (const a of inkNear(list, page, x, y, 10, PAGE_FRAME.canvasWidth, PAGE_FRAME.canvasHeight)) hits.set(a.id, a);
+      if (hits.size > 0) removeAnnotations(Array.from(hits.values()), stroke);
+    },
+    [removeAnnotations]
+  );
+
+  const chooseTool = useCallback((next: AnnotationTool | null) => {
+    setSelection(null);
+    setTool(next);
+  }, []);
+
+  const chooseToolColor = useCallback((which: ColorTool, color: string) => {
+    setToolColors((prev) => ({ ...prev, [which]: color }));
+  }, []);
+
+  // Позначки на сторінках столу: спершу збережені, далі те, що тягнуть зараз, зверху — знайдене пошуком
+  const annotationMarksMap = useMemo(
+    () => (textIndex && annotations.length > 0 ? annotationMarks(textIndex, annotations) : null),
+    [textIndex, annotations]
+  );
+  const selectionMarks = useMemo(() => {
+    if (!textIndex || !selection || !tool || tool === 'pen' || tool === 'eraser') return null;
+    return rangeHighlights(textIndex, selection.start, selection.end, { kind: tool, color: toolColors[tool] });
+  }, [textIndex, selection, tool, toolColors]);
+  const deskHighlights = useMemo(
+    () => mergeMarks(annotationMarksMap, selectionMarks, searchHighlights),
+    [annotationMarksMap, selectionMarks, searchHighlights]
+  );
+  const inkMap = useMemo(() => (annotations.some((a) => a.kind === 'ink') ? inkByPage(annotations) : null), [annotations]);
+
   // Док читання сам ховається через 10 с; ↓ ховає одразу, ↑ чи клавіші інструмента (Ctrl+F) показують знову
   const {
     visible: dockVisible,
@@ -932,41 +1581,98 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
     setHeld: setDockHeld,
   } = useAutoHide(!!readingBook, READING_DOCK_AUTOHIDE_MS, readingBook?.uuid);
 
-  // Клавіші, поки читаємо (Ctrl+F — у будь-якій розкладці). Набране в полі пошуку сюди не доходить.
+  // Док тримають миша й меню, а ще увімкнений інструмент нотаток: видно, що ввімкнено і як вимкнути
+  const [dockHover, setDockHover] = useState(false);
+  useEffect(() => {
+    setDockHeld(dockHover || !!tool);
+  }, [dockHover, tool, setDockHeld]);
+  useEffect(() => {
+    if (tool) showDock();
+  }, [tool, showDock]);
+
+  // Клавіші, поки читаємо, — з налаштувань керування (фізичні клавіші: працюють у будь-якій розкладці; типово Ctrl+F,
+  // Ctrl+E, Ctrl+Z, B, L, H U X N P E, ↑ ↓). Набране в полі пошуку чи в картці нотатки сюди не доходить.
   useEffect(() => {
     if (!readingBook) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyF') {
+      const controls = getControls();
+      const is = (id: ActionId) => isAction(e, id, controls);
+      if (is('search')) {
         e.preventDefault();
         showDock();
         openSearch();
         return;
       }
-      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-      if (e.key === 'ArrowUp') {
+      // Режим нотаток: увімкнути (з останнім інструментом) чи вимкнути. Лише в ньому працюють клавіші інструментів
+      // і «скасувати»: випадкова літера під час читання нічого не позначає й не стирає.
+      if (is('notes')) {
+        e.preventDefault();
+        setSelection(null);
+        setTool((current) => (current ? null : lastToolRef.current));
+        return;
+      }
+      if (is('undoNote')) {
+        if (!toolRef.current) return;
+        e.preventDefault();
+        undoAnnotation();
+        return;
+      }
+      // Закласти / прибрати закладку
+      if (is('bookmark')) {
         e.preventDefault();
         showDock();
-      } else if (e.key === 'ArrowDown') {
+        toggleBookmarkHere();
+        return;
+      }
+      // Шухляда «Нотатки в книжці» (лише показує список, тож і без режиму нотаток)
+      if (is('notesList')) {
+        e.preventDefault();
+        toggleNotesPanel();
+        return;
+      }
+      // Інструменти нотаток — лише в режимі нотаток. Вимикає режим його ж клавіша чи Esc (або клік по ввімкненому
+      // інструменту в доку).
+      const toolOfKey = TOOL_OF_ACTION.find(([id]) => is(id));
+      if (toolOfKey && toolRef.current) {
+        e.preventDefault();
+        setSelection(null);
+        setTool(toolOfKey[1]);
+        return;
+      }
+      if (is('dockShow')) {
+        e.preventDefault();
+        showDock();
+      } else if (is('dockHide')) {
         e.preventDefault();
         hideDock();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [readingBook, openSearch, showDock, hideDock]);
+  }, [readingBook, openSearch, showDock, hideDock, toggleBookmarkHere, undoAnnotation, toggleNotesPanel]);
 
-  // Esc при відкритому пошуку закриває пошук, а не книжку: ловимо раніше за обробники столу й полиці
+  // Esc закриває те, що зверху, а не книжку: картку нотатки, далі інструмент нотаток (ним саме працюють),
+  // шухляду нотаток, пошук. Ловимо раніше за обробники столу й полиці (фаза захоплення).
+  const escapeLayers = useRef({ noteCard: false, notesOpen: false, searchOpen: false, tool: false });
+  escapeLayers.current = { noteCard: !!noteCard, notesOpen, searchOpen, tool: !!tool };
   useEffect(() => {
-    if (!searchOpen) return;
+    if (!readingBook) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      const layers = escapeLayers.current;
+      if (!layers.noteCard && !layers.notesOpen && !layers.searchOpen && !layers.tool) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      closeSearch();
+      if (layers.noteCard) closeNoteCard();
+      else if (layers.tool) {
+        setSelection(null);
+        setTool(null);
+      } else if (layers.notesOpen) setNotesOpen(false);
+      else closeSearch();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [searchOpen, closeSearch]);
+  }, [readingBook, closeNoteCard, closeSearch]);
 
   const shelfTheme = shelfThemeProp ?? loadShelfThemePref();
   const initialRoom = useRef(getShelfTheme(loadShelfThemePref()).room);
@@ -1128,6 +1834,7 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
         onProgressChange?.(readingBook.uuid, pct);
       }
       readingSpreadRef.current = current;
+      setReadingSpread(current);
       // Пошук закрито, а з того розвороту перегорнули — маркери вже не потрібні
       if (!searchOpenRef.current && searchKeptOnRef.current != null && current !== searchKeptOnRef.current) {
         searchKeptOnRef.current = null;
@@ -1227,9 +1934,35 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
               onDragEnd={handleDragEnd}
               onHoldStart={onClosetChange && selectedUuid === null ? editing.startHold : undefined}
               isClickBlocked={editing.isClickBlocked}
+              onParcel={onParcel}
+              onRegister={registerBookMesh}
+              arrivalFrom={arrivals?.has(p.uuid) ? parcelAnchor : undefined}
             />
           );
         })}
+
+        {parcel && !readingBook && (
+          <ParcelBox3D
+            stage={parcel.stage}
+            items={parcel.items}
+            getBookMesh={getBookMesh}
+            addressee={parcel.addressee}
+            texts={parcel.texts}
+            anchorRef={parcelAnchor}
+            startSize={parcel.boxSize}
+            stamps={parcel.stamps}
+            labels={parcel.labels}
+            stampMode={parcel.stampMode}
+            stampCursor={parcelStampCursor}
+            stampApi={parcelStampApi}
+            roomLights={getShelfTheme(shelfTheme).lights}
+            turn={parcel.turn}
+            onStageDone={onParcelStageDone}
+            onBigger={onParcelBigger}
+            columnRef={parcelInsetRef}
+            dockRef={dockRef}
+          />
+        )}
 
         {onUploadToSlot &&
           uploadTargets.map((target) => (
@@ -1255,9 +1988,20 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
           turnPrevRef={turnPrevRef}
           jumpToPageRef={jumpToPageRef}
           themeId={shelfTheme}
-          highlights={searchHighlights}
+          highlights={deskHighlights}
           searchJumpRef={searchJumpRef}
+          bookmarks={bookmarks}
           obstacleRef={searchPanelRef}
+          tool={tool}
+          penColor={toolColors.pen}
+          penWidth={PEN_WIDTH}
+          ink={inkMap}
+          onTextDrag={handleTextDrag}
+          onInkStroke={handleInkStroke}
+          onErase={handleErase}
+          onOpenNote={annotations.some((a) => a.kind === 'note') ? openNote : undefined}
+          onNoteAt={annotations.some((a) => a.kind === 'note') ? handleNoteAt : undefined}
+          marksLive={!!selection}
         />
 
         <CameraRig
@@ -1268,6 +2012,8 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
           openFocus={openFocus}
           isModalOpen={isModalOpen}
           frozen={editing.stretchEdge !== null}
+          insetRef={parcelInsetRef}
+          parcelOpen={!!parcel && !readingBook}
         />
       </Canvas>
 
@@ -1299,9 +2045,23 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
 
       {/* Док читання (свій набір інструментів) і пошук у книжці */}
       {readingBook && parsingProgress === null && (
-        <ReadingDock onSearch={openSearch} hidden={!dockVisible} onHoldChange={setDockHeld} />
+        <ReadingDock
+          onSearch={openSearch}
+          bookmarked={!!bookmarkOnSpread(bookmarks, readingSpread)}
+          onBookmark={toggleBookmarkHere}
+          hidden={!dockVisible}
+          onHoldChange={setDockHover}
+          timeLeft={timeLeft}
+          tool={tool}
+          toolColors={toolColors}
+          onTool={chooseTool}
+          onToolColor={chooseToolColor}
+          onNotes={toggleNotesPanel}
+          onSettings={onOpenControls}
+        />
       )}
-      {readingBook && searchOpen && (
+      {/* Зникаюча панель не тримає searchPanelRef: за нею стіл уже не відсуває книжку */}
+      {readingBook && searchShown.value && (
         <BookSearchPanel
           pages={readingBook.parsedPages ?? []}
           query={searchQuery}
@@ -1310,7 +2070,33 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
           onHighlights={setSearchHighlights}
           onClose={closeSearch}
           focusToken={searchFocus}
-          panelRef={searchPanelRef}
+          panelRef={searchShown.closing ? undefined : searchPanelRef}
+          closing={searchShown.closing}
+        />
+      )}
+      {readingBook && notesShown.value && (
+        <NotesPanel
+          annotations={annotations}
+          toc={readingBook.toc}
+          quoteOf={quoteOf}
+          onJump={jumpToAnnotation}
+          onExport={exportNotes}
+          onClose={() => setNotesOpen(false)}
+          panelRef={notesShown.closing ? undefined : searchPanelRef}
+          closing={notesShown.closing}
+        />
+      )}
+      {readingBook && noteCardShown.value && (
+        <NoteCard
+          key={noteCardShown.value.key}
+          quote={noteCardShown.value.quote}
+          initial={noteCardShown.value.initial}
+          isNew={noteCardShown.value.isNew}
+          color={noteCardShown.value.color}
+          onSave={saveNote}
+          onDelete={noteCardShown.value.isNew ? undefined : deleteNote}
+          onClose={closeNoteCard}
+          closing={noteCardShown.closing}
         />
       )}
 
@@ -1353,25 +2139,29 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
             <button className="closet3d-read-btn" onClick={() => handleStartRead(selectedBook.uuid)}>
               {t.common?.read || 'Читати'}
             </button>
-            {onEdit && (
-              <button
-                type="button"
-                style={{
-                  background: 'transparent',
-                  border: '1px solid rgba(43,36,26,0.3)',
-                  borderRadius: '6px',
-                  padding: '8px',
-                  color: '#2b241a',
-                  fontFamily: 'inherit',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  marginTop: '4px',
-                }}
-                onClick={() => onEdit(selectedBook.uuid)}
-              >
-                ✎ {t.common?.edit || 'Редагувати'}
-              </button>
+            {(onEdit || (parcel?.packing && onParcel)) && (
+              <div className="closet3d-panel-minor">
+                {onEdit && (
+                  <button type="button" className="closet3d-edit-btn" onClick={() => onEdit(selectedBook.uuid)}>
+                    ✎ {t.common?.edit || 'Редагувати'}
+                  </button>
+                )}
+                {parcel?.packing && onParcel && (
+                  <button
+                    type="button"
+                    className={parcel.items.includes(selectedBook.uuid) ? 'closet3d-edit-btn closet3d-parcel-btn in' : 'closet3d-edit-btn closet3d-parcel-btn'}
+                    aria-pressed={parcel.items.includes(selectedBook.uuid)}
+                    onClick={() => {
+                      const adding = !parcel.items.includes(selectedBook.uuid);
+                      onParcel(selectedBook.uuid);
+                      // поклали — книжка з рук вертається на полицю, а її копія летить у коробку
+                      if (adding) setSelectedUuid(null);
+                    }}
+                  >
+                    {parcel.items.includes(selectedBook.uuid) ? t.parcel.inParcel : t.parcel.addToParcel}
+                  </button>
+                )}
+              </div>
             )}
             {selectedBook.user_id && (
               <button type="button" className="closet3d-remove-btn" onClick={() => onDelete(selectedBook.uuid)}>

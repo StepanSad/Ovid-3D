@@ -32,6 +32,13 @@ export interface PageHighlight {
   to: number;
   /** Поточний збіг — яскравіший маркер */
   strong?: boolean;
+  /** Позначка читача (annotations.ts) або виділення, яке ще тягнуть мишею; без kind — збіг пошуку */
+  kind?: 'highlight' | 'underline' | 'strike' | 'note' | 'select';
+  /** Колір позначки читача */
+  color?: string;
+  /** Нотатка на полях (kind 'note'): її id і текст, що пишеться на полі біля рядка */
+  id?: string;
+  note?: string;
 }
 
 export interface SearchHit {
@@ -208,7 +215,7 @@ export function buildSearchIndex(pages: RenderBookPage[]): BookSearchIndex {
 }
 
 /** Індекс останнього шматка, що починається не пізніше pos */
-function pieceIndexAt(index: BookSearchIndex, pos: number): number {
+export function pieceIndexAt(index: BookSearchIndex, pos: number): number {
   const { pieces } = index;
   let lo = 0;
   let hi = pieces.length - 1;
@@ -264,22 +271,38 @@ export function searchBook(index: BookSearchIndex, query: string): SearchHit[] {
   }));
 }
 
+/**
+ * Позначки на рядках сторінок для діапазону [start, end) тексту книжки — додаються в map (сторінка → позначки).
+ * Діапазон може йти через кілька рядків і сторінок; перенесене слово позначається разом зі знаком переносу.
+ */
+export function rangeHighlights(
+  index: BookSearchIndex,
+  start: number,
+  end: number,
+  extra: Pick<PageHighlight, 'strong' | 'kind' | 'color' | 'id' | 'note'> = {},
+  map: Map<number, PageHighlight[]> = new Map()
+): Map<number, PageHighlight[]> {
+  if (index.pieces.length === 0 || end <= start) return map;
+  for (let k = pieceIndexAt(index, start); k < index.pieces.length; k++) {
+    const pc = index.pieces[k];
+    if (pc.start >= end) break;
+    const from = Math.max(start, pc.start) - pc.start;
+    let to = Math.min(end, pc.start + pc.length) - pc.start;
+    if (to <= from) continue;
+    // слово перенесено: маркер іде й по знаку переносу
+    if (pc.hyphen && to === pc.length && end > pc.start + pc.length) to += 1;
+    let list = map.get(pc.ref.page);
+    if (!list) map.set(pc.ref.page, (list = []));
+    list.push({ area: pc.ref.area, block: pc.ref.block, line: pc.ref.line, from, to, ...extra });
+  }
+  return map;
+}
+
 /** Підсвітка збігів по сторінках; current — індекс поточного збігу (яскравіший маркер). */
 export function hitHighlights(index: BookSearchIndex, hits: SearchHit[], current: number | null): Map<number, PageHighlight[]> {
   const map = new Map<number, PageHighlight[]>();
   hits.forEach((hit, i) => {
-    for (let k = pieceIndexAt(index, hit.start); k < index.pieces.length; k++) {
-      const pc = index.pieces[k];
-      if (pc.start >= hit.end) break;
-      const from = Math.max(hit.start, pc.start) - pc.start;
-      let to = Math.min(hit.end, pc.start + pc.length) - pc.start;
-      if (to <= from) continue;
-      // слово перенесено: маркер іде й по знаку переносу
-      if (pc.hyphen && to === pc.length && hit.end > pc.start + pc.length) to += 1;
-      let list = map.get(pc.ref.page);
-      if (!list) map.set(pc.ref.page, (list = []));
-      list.push({ area: pc.ref.area, block: pc.ref.block, line: pc.ref.line, from, to, strong: i === current });
-    }
+    rangeHighlights(index, hit.start, hit.end, { strong: i === current }, map);
   });
   return map;
 }

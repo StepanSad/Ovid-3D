@@ -1,0 +1,215 @@
+/*
+ * Режим марок. Альбом — та сама накладна (ParcelSlip.css: лінійка 28 px, текст на 20-му пікселі кроку, zoom за
+ * екраном), лише закладки-розділи стирчать праворуч, тож аркуш їх не обрізає. Картки марок — непрозорі й по три
+ * кроки заввишки (4 + 76 + 4), щоб лінія не перекреслювала марку.
+ */
+.parcel-slip.stamp-album {
+  overflow: visible;
+  max-height: none;
+}
+
+/* «Подорожі» — куди посилка; «Море» й «Сад» — скільки важить і скільки вже оплачено (1 марка = 1 кг) */
+.stamp-album-weight {
+  position: relative;
+  top: 1px;
+  font-size: 12px;
+  font-style: italic;
+  font-weight: 600;
+  color: #3f6b3a;
+}
+
+.stamp-album-weight.due {
+  color: #9a3b26;
+}
+
+.stamp-album-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  column-gap: 8px;
+}
+
+.stamp-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 76px;
+  margin: 4px 0;
+  padding: 0;
+  border: 1.5px solid rgba(43, 36, 26, 0.16);
+  border-radius: 7px;
+  background: #efe6d3;
+  box-shadow: inset 0 0 0 3px #f7f1e4;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.stamp-card:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #f5ecda;
+}
+
+/* фірмова наліпка служби доставки — на весь рядок, щоб її знак було видно (4 лінійки) */
+.stamp-card.wide {
+  grid-column: 1 / -1;
+  height: 104px;
+}
+
+/* марка «в руці» */
+.stamp-card.held {
+  border-color: #3f6fb0;
+  background: #dde7f3;
+  box-shadow: inset 0 0 0 3px #eef3fa, 0 0 0 2px rgba(63, 111, 176, 0.35);
+}
+
+.stamp-card:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* «Подорожі»: ця марка вже на коробці — туди й посилка */
+.stamp-card.chosen {
+  position: relative;
+  border-color: #3f6b3a;
+  background: #e3ecd9;
+  box-shadow: inset 0 0 0 3px #f1f6ea, 0 0 0 2px rgba(63, 107, 58, 0.3);
+}
+
+.stamp-card.chosen:disabled {
+  opacity: 1;
+}
+
+.stamp-card.chosen::after {
+  content: '✓';
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #3f6b3a;
+}
+
+.stamp-thumb {
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1.5px rgba(40, 28, 16, 0.28));
+}
+
+/* «Знімати» увімкнено */
+.parcel-slip .uf-btn-quiet-paper.on {
+  border-color: #b4533c;
+  background: #f4dcd5;
+  color: #8a3a26;
+}
+
+/* Закладки-розділи: кольорові язички з маркою, що виходять з правого краю аркуша */
+.stamp-album-tabs {
+  position: absolute;
+  top: calc(3 * var(--rule));
+  left: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stamp-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 46px;
+  padding: 0 2px 0 0;
+  border: none;
+  border-radius: 0 9px 9px 0;
+  background: var(--tab);
+  box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  filter: saturate(0.75) brightness(0.86);
+  cursor: pointer;
+  transition: width 0.15s ease, filter 0.15s ease;
+}
+
+.stamp-tab:hover {
+  filter: saturate(0.95) brightness(0.96);
+}
+
+.stamp-tab.active {
+  width: 42px;
+  filter: none;
+}
+
+.stamp-tab:focus-visible {
+  outline: 2px solid #b4533c;
+  outline-offset: 2px;
+}
+
+/* Картка з клавішами — праворуч унизу, на тій самій лінійці; миші не заважає */
+.stamp-keys {
+  --rule: 28px;
+  position: absolute;
+  right: calc(24px / var(--ui-scale, 1));
+  bottom: calc(24px / var(--ui-scale, 1));
+  zoom: var(--ui-scale, 1);
+  z-index: 6;
+  box-sizing: border-box;
+  padding: var(--rule) 20px var(--rule) 36px;
+  background:
+    linear-gradient(to right, transparent 16px, rgba(196, 90, 66, 0.5) 16px 17.5px, transparent 17.5px),
+    repeating-linear-gradient(to bottom, transparent 0 20px, rgba(94, 118, 169, 0.28) 20px 21px, transparent 21px var(--rule)),
+    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  border-radius: 10px;
+  box-shadow:
+    0 1px 0 #cfc8b8 inset,
+    0 18px 44px rgba(0, 0, 0, 0.5),
+    0 4px 10px rgba(0, 0, 0, 0.35);
+  font-family: 'Literata', Georgia, serif;
+  font-size: 13.5px;
+  line-height: var(--rule);
+  color: #2b241a;
+  pointer-events: none;
+  user-select: none;
+  animation: parcel-slip-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.stamp-keys-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  height: var(--rule);
+  white-space: nowrap;
+}
+
+/* колонка клавіш однакова в усіх рядках — описи стоять рівно («коліщатко» + Q + E — найширший) */
+.stamp-keys-keys {
+  display: inline-flex;
+  gap: 4px;
+  min-width: 140px;
+}
+
+.stamp-keys-what {
+  font-style: italic;
+}
+
+/* Прозорий шар над кадром: миша в режимі марок належить коробці */
+.stamp-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  touch-action: none;
+}
+
+/* Марка «в руці» — під курсором (над гранню коробки її показує сама коробка) */
+.stamp-in-hand {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 8;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.45));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp-keys {
+    animation: none;
+  }
+}

@@ -6,6 +6,7 @@ import { ALL_SHORTCUTS, SHORTCUT_GROUPS } from '../../src/components/shortcuts/s
 import { I18nProvider } from '../../src/i18n';
 import { en } from '../../src/i18n/en';
 import { uk } from '../../src/i18n/uk';
+import { CONTROLS_KEY, assignBinding, defaultControls, forgetControls, guideKeys, setControls } from '../../src/controls/controls';
 
 function renderDialog(onClose: () => void = vi.fn()) {
   render(
@@ -18,10 +19,14 @@ function renderDialog(onClose: () => void = vi.fn()) {
 
 beforeEach(() => {
   localStorage.setItem('ovid_locale', 'uk');
+  localStorage.removeItem(CONTROLS_KEY);
+  forgetControls();
 });
 
 afterEach(() => {
   cleanup();
+  localStorage.removeItem(CONTROLS_KEY);
+  forgetControls();
 });
 
 describe('shortcut list', () => {
@@ -30,9 +35,11 @@ describe('shortcut list', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const messages of [uk, en]) {
       expect(Object.keys(messages.shortcuts.items).sort()).toEqual(ids);
+      const keys = guideKeys(defaultControls(), messages.shortcuts.keySpace, messages.shortcuts.unassigned);
       for (const id of ids) {
         expect(messages.shortcuts.items[id].title.trim()).not.toBe('');
-        expect(messages.shortcuts.items[id].desc.trim()).not.toBe('');
+        const desc = messages.shortcuts.items[id].desc;
+        expect((typeof desc === 'function' ? desc(keys) : desc).trim()).not.toBe('');
       }
       for (const group of SHORTCUT_GROUPS) expect(messages.shortcuts.groups[group.id].trim()).not.toBe('');
     }
@@ -40,6 +47,24 @@ describe('shortcut list', () => {
 });
 
 describe('ShortcutsDialog', () => {
+  it('shows your own keys once you reassign them: in the list, in the description and in the scene', () => {
+    setControls({ ...assignBinding(defaultControls(), 'bookmark', 0, { code: 'KeyK' }).controls, lookMode: 'toggle', lookWheel: false });
+    renderDialog();
+    const dialog = screen.getByRole('dialog');
+    const bookmark = screen.getByRole('option', { name: /Закладка/ });
+    expect(bookmark).toHaveTextContent('K');
+    expect(bookmark).not.toHaveTextContent('B');
+    fireEvent.click(bookmark);
+    expect(dialog.querySelector('.kd-d-bookmark .kd-inputs')).toHaveTextContent('K');
+
+    const look = screen.getByRole('option', { name: /Огляд книжки/ });
+    expect(look).toHaveTextContent('Shift');
+    expect(look).not.toHaveTextContent('клік колесом');
+    fireEvent.click(look);
+    expect(dialog.querySelector('.shortcuts-caption-desc')).toHaveTextContent('Натисніть Shift');
+    expect(dialog.querySelector('.shortcuts-caption-desc')).not.toHaveTextContent('повертається');
+  });
+
   it('shows the first action, switches on click and with the arrow keys', () => {
     renderDialog();
     const dialog = screen.getByRole('dialog');
@@ -53,6 +78,18 @@ describe('ShortcutsDialog', () => {
     fireEvent.keyDown(dialog, { key: 'ArrowDown' });
     expect(screen.getByRole('option', { name: /Наступний чи попередній збіг/ })).toHaveAttribute('aria-selected', 'true');
     fireEvent.keyDown(dialog, { key: 'ArrowUp' });
+    fireEvent.keyDown(dialog, { key: 'ArrowUp' });
+    expect(screen.getByRole('option', { name: /Нотатки в книжці/ })).toHaveAttribute('aria-selected', 'true');
+    expect(dialog.querySelector('.kd-d-noteslist .kd-note-row--pick')).not.toBeNull();
+    fireEvent.keyDown(dialog, { key: 'ArrowUp' });
+    expect(screen.getByRole('option', { name: /Скасувати позначку/ })).toHaveAttribute('aria-selected', 'true');
+    expect(dialog.querySelector('.kd-d-undonote')).not.toBeNull();
+    fireEvent.keyDown(dialog, { key: 'ArrowUp' });
+    expect(screen.getByRole('option', { name: /Нотатки на сторінці/ })).toHaveAttribute('aria-selected', 'true');
+    expect(dialog.querySelector('.kd-d-notes .kd-pen')).not.toBeNull();
+    fireEvent.keyDown(dialog, { key: 'ArrowUp' });
+    expect(screen.getByRole('option', { name: /Закладка/ })).toHaveAttribute('aria-selected', 'true');
+    expect(dialog.querySelector('.kd-d-bookmark')).not.toBeNull();
     fireEvent.keyDown(dialog, { key: 'ArrowUp' });
     expect(screen.getByRole('option', { name: /Зміст і назад/ })).toHaveAttribute('aria-selected', 'true');
   });

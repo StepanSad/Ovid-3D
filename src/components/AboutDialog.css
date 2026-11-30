@@ -4,20 +4,23 @@
   padding: 52px 16px 16px;
 }
 
-/* .uf-doc.about-doc: двох класів досить, щоб перебити .uf-doc з BookShelf.css незалежно від порядку підключення */
+/*
+ * .uf-doc.about-doc: двох класів досить, щоб перебити .uf-doc з BookShelf.css незалежно від порядку підключення.
+ * Усе — на лінійці аркуша: рядок тексту — крок, поле від поля — порожній рядок, кнопки — у кроці й непрозорі.
+ */
 .uf-doc.about-doc {
   max-width: 470px;
-  max-height: calc(100vh - 68px);
   outline: none;
   user-select: text;
   -webkit-user-select: text;
 }
 
+/* Логотип — два кроки; назва на першому, гасло на другому */
 .about-brand {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin: 2px 0 18px;
+  margin-bottom: var(--rule);
 }
 
 .about-logo {
@@ -28,22 +31,23 @@
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
 }
 
+/* 19–22 px сидять у кроці на 3 px нижче за основний текст — піднімаємо на лінію */
 .about-name {
+  position: relative;
+  top: -3px;
   font-size: 22px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  line-height: 1.15;
 }
 
 .about-tagline {
-  margin-top: 3px;
   font-size: 13px;
   font-style: italic;
   color: #625a41;
 }
 
 .about-row {
-  margin-bottom: 13px;
+  margin-bottom: var(--rule);
 }
 
 .about-value {
@@ -53,15 +57,13 @@
   color: #2b241a;
 }
 
+/* 12 px сидить у кроці на 1 px вище — опускаємо на лінію */
 .about-sub {
-  margin-top: 2px;
+  position: relative;
+  top: 1px;
   font-size: 12px;
   font-style: italic;
   color: #625a41;
-}
-
-.about-sub--plain {
-  line-height: 1.45;
 }
 
 .about-update-text {
@@ -71,30 +73,33 @@
   color: #2b241a;
 }
 
+/* Кнопки — кожен ряд у крок (24 + 2 + 2) */
 .about-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 14px;
-  margin-top: 7px;
+  gap: 0 14px;
+  min-height: var(--rule);
 }
 
 .about-btn {
-  height: 30px;
+  height: 24px;
+  margin: 2px 0;
   padding: 0 14px;
-  background: transparent;
+  background: #f6f4ed;
   border: 1.5px solid rgba(43, 36, 26, 0.45);
   border-radius: 6px;
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 600;
+  line-height: 1;
   color: #2b241a;
   cursor: pointer;
   transition: background 0.2s;
 }
 
 .about-btn:hover {
-  background: rgba(43, 36, 26, 0.07);
+  background: #ebe7dc;
 }
 
 .about-btn--primary {
@@ -107,9 +112,10 @@
   background: #3d3423;
 }
 
+/* Смужка поступу — посередині кроку */
 .about-progress {
   height: 6px;
-  margin-top: 7px;
+  margin: 11px 0;
   overflow: hidden;
   background: rgba(43, 36, 26, 0.16);
   border-radius: 3px;
@@ -133,29 +139,36 @@
   color: #b4533c;
 }
 
+/* «Показати текст ліцензії» — як посилання, на лінії */
 .about-toggle {
-  margin-top: 5px;
+  position: relative;
+  top: 1px;
+  display: block;
+  height: var(--rule);
   padding: 0;
   background: transparent;
   border: none;
   font: inherit;
   font-size: 12px;
   font-weight: 600;
+  line-height: var(--rule);
   color: #2b241a;
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
 }
 
+/* Текст ліцензії — вклеєний друкований листок: непрозорий, свій дрібний шрифт, висота — шість кроків */
 .about-license {
-  margin: 8px 0 0;
+  height: calc(6 * var(--rule));
+  margin: 0;
   padding: 8px 12px 2px;
-  max-height: 170px;
+  box-sizing: border-box;
   overflow: auto;
   font-size: 11.5px;
   line-height: 1.5;
   color: #3a3326;
-  background: rgba(43, 36, 26, 0.06);
+  background: #ede9df;
   border: 1px solid rgba(43, 36, 26, 0.22);
   border-radius: 4px;
 }
@@ -172,4 +185,26 @@
 .about-doc button:focus-visible {
   outline: 2px solid #b4533c;
   outline-offset: 2px;
+}
+
+.backup-error {
+  font-size: 13.5px;
+  font-style: italic;
+  font-weight: 600;
+  color: #8a3a26;
+}
+
+.about-btn:disabled,
+.uf-doc.about-doc .uf-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Вікно «Вийшла нова версія» (UpdatePrompt): той самий бланк, лише вужчий */
+.uf-doc.about-doc.update-doc {
+  max-width: 430px;
+}
+
+.update-title {
+  font-size: 19px;
 }

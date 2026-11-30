@@ -124,6 +124,7 @@
   position: relative;
 }
 
+/* Зелена лампочка: знайдено нову версію (оновлює людина сама — у вікні чи в «Про програму») */
 .shelf-help-btn.has-update::after {
   content: '';
   position: absolute;
@@ -132,16 +133,39 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #d4a373;
-  box-shadow: 0 0 0 2px rgba(26, 19, 15, 0.92);
+  background: radial-gradient(circle at 35% 35%, #c8f5c0 0 22%, #5fc75a 60%, #3c9a38);
+  box-shadow:
+    0 0 0 2px rgba(26, 19, 15, 0.92),
+    0 0 8px 1px rgba(95, 199, 90, 0.75);
+  animation: shelf-update-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes shelf-update-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px rgba(26, 19, 15, 0.92),
+      0 0 4px 0 rgba(95, 199, 90, 0.45);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px rgba(26, 19, 15, 0.92),
+      0 0 10px 2px rgba(95, 199, 90, 0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-help-btn.has-update::after {
+    animation: none;
+  }
 }
 
 .shelf-help-badge {
   margin-left: auto;
   padding: 1px 8px;
   border-radius: 9px;
-  background: rgba(212, 163, 115, 0.22);
-  color: #d4a373;
+  background: rgba(95, 199, 90, 0.18);
+  color: #8fdc8a;
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -229,6 +253,13 @@
   }
 }
 
+/* Дуже вузьке вікно: док увесь не вміщається — у «Додати книжку» й «Поділитись» лишаються самі значки («+», коробка) */
+@media (max-width: 480px) {
+  .shelf-dock-label {
+    display: none;
+  }
+}
+
 /* Модальне вікно редагування книги (Пергаментний бланк Ovid) */
 .upload-modal-overlay {
   position: fixed;
@@ -244,20 +275,29 @@
   overflow: hidden;
 }
 
+/*
+ * Лінований аркуш. Усе на ньому стоїть на лінійці: крок --rule (28 px), лінія — на 20-му пікселі кроку, і туди ж
+ * падає базова лінія тексту 13.5–15 px із line-height у крок. Тож кожен рядок тексту займає рівно крок, усі відступи
+ * кратні кроку, а шрифти інших розмірів (друкарські підписи, великі заголовки) підсунуто на свою лінію через
+ * position: relative + top. Кнопки, клавіші й плашки — непрозорі й стоять у кроці, щоб лінія не перекреслювала напис.
+ *
+ * Розмір: zoom = --ui-scale (src/uiScale.ts), тож на великому екрані аркуш росте разом із текстом і лінійкою.
+ * Висота — ціла кількість рядків (--ui-sheet-rows), а лінійка прокручується разом із текстом (attachment: local).
+ */
 .uf-doc {
+  --rule: 28px;
   width: 100%;
   max-width: 420px;
-  max-height: calc(100vh - 40px);
+  max-height: calc(var(--ui-sheet-rows, 25) * var(--rule));
+  zoom: var(--ui-scale, 1);
   background:
-    repeating-linear-gradient(
-      transparent,
-      transparent 27px,
-      rgba(94, 118, 169, 0.28) 27px,
-      rgba(94, 118, 169, 0.28) 28px
-    ),
+    linear-gradient(to right, transparent 18px, rgba(196, 90, 66, 0.5) 18px 19.5px, transparent 19.5px),
+    repeating-linear-gradient(to bottom, transparent 0 20px, rgba(94, 118, 169, 0.28) 20px 21px, transparent 21px var(--rule)),
     linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
+  background-attachment: scroll, local, scroll;
   border-radius: 10px;
-  padding: 24px 28px 24px 44px;
+  /* знизу: крок під кнопками + дірочка (8 + 13) + 35 = три кроки */
+  padding: var(--rule) 28px 35px 44px;
   box-shadow:
     0 1px 0 #cfc8b8 inset,
     0 24px 60px rgba(0, 0, 0, 0.65),
@@ -265,54 +305,61 @@
   box-sizing: border-box;
   position: relative;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(43, 36, 26, 0.25) transparent;
   font-family: 'Literata', Georgia, serif;
+  font-size: 14px;
+  line-height: var(--rule);
   color: #2b241a;
   user-select: none;
 }
 
-.uf-doc::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 18px;
-  border-left: 1.5px solid rgba(196, 90, 66, 0.5);
-  pointer-events: none;
-}
-
+/* Друкарські підписи (Courier): базова лінія в кроці на 3 px вища, ніж у Literata — опускаємо на лінію */
 .uf-form-no {
+  position: relative;
+  top: 3px;
   font-family: 'American Typewriter', 'Courier New', monospace;
   font-size: 11px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: #4a4330;
   text-align: center;
-  margin-bottom: 14px;
+  margin-bottom: var(--rule);
 }
 
+/* Увесь шрифт від заголовка: інакше <small> бере шрифт загального правила «*» (App.css) і рядок стає вищим за крок */
 .uf-form-no small {
-  font-size: inherit;
+  font: inherit;
   color: inherit;
 }
 
+/* Аркуш-колонка (довідка, налаштування): тягнеться лише середина, решта тримає свої кроки */
+.uf-doc > * {
+  flex-shrink: 0;
+}
+
 .uf-print {
+  position: relative;
+  top: 3px;
   font-family: 'American Typewriter', 'Courier New', monospace;
   font-size: 10.5px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: #625a41;
-  margin-bottom: 4px;
 }
 
+/* Два кроки: кнопки стоять на нижньому краї смуги */
 .uf-actions {
   display: flex;
   gap: 10px;
-  margin-top: 18px;
+  height: calc(2 * var(--rule));
+  padding-top: 12px;
+  box-sizing: border-box;
 }
 
 .uf-btn-primary {
   flex: 1.6;
-  height: 46px;
+  height: 44px;
   background: #2b241a;
   color: #f6f4ed;
   border: none;
@@ -337,8 +384,8 @@
 
 .uf-btn-quiet-paper {
   flex: 1;
-  height: 46px;
-  background: transparent;
+  height: 44px;
+  background: #f6f4ed;
   border: 1.5px solid rgba(43, 36, 26, 0.45);
   border-radius: 6px;
   font-family: inherit;
@@ -350,7 +397,7 @@
 }
 
 .uf-btn-quiet-paper:hover {
-  background: rgba(43, 36, 26, 0.06);
+  background: #ebe7dc;
 }
 
 .uf-hole {
@@ -359,7 +406,7 @@
   border-radius: 50%;
   background: radial-gradient(circle at 40% 35%, #23201a, #0d0b08);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
-  margin: 16px auto 0;
+  margin: 8px auto 0;
 }
 
 /* Кнопка читання «‹» та оверлей підготовки книги */
@@ -529,4 +576,238 @@
   background-size: 48px 48px;
   background-repeat: repeat;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 -10px 14px rgba(0, 0, 0, 0.18);
+}
+
+/* Картка редагування: перемикач «Видно / Сховати» (кінчики закладок на зрізі). Перемикач — у крок, непрозорий */
+.uf-toggle-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--rule, 28px);
+}
+
+.uf-toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 24px;
+  border: 1px solid rgba(43, 36, 26, 0.35);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f6f4ed;
+  box-sizing: border-box;
+}
+
+.uf-toggle-btn {
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: #2b241a;
+  font: 600 11.5px/22px 'Literata', Georgia, serif;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.uf-toggle-btn + .uf-toggle-btn {
+  border-left: 1px solid rgba(43, 36, 26, 0.35);
+}
+
+.uf-toggle-btn:hover {
+  background: rgba(43, 36, 26, 0.07);
+}
+
+.uf-toggle-btn.active {
+  background: #2b241a;
+  color: #f6f4ed;
+}
+
+/*
+ * Картка редагування книжки: поле = рядок підпису + рядок значення. Поле вводу пишеться просто на лінію аркуша —
+ * лінію під ним лише підведено темнішим, як рядок бланка «впишіть сюди».
+ */
+.uf-doc.uf-edit {
+  max-width: 440px;
+}
+
+.uf-edit .uf-field {
+  min-height: calc(2 * var(--rule));
+}
+
+.uf-input {
+  display: block;
+  width: 100%;
+  height: var(--rule);
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  box-sizing: border-box;
+  background: linear-gradient(to bottom, transparent 20px, rgba(43, 36, 26, 0.6) 20px 21.5px, transparent 21.5px);
+  font: italic 14.5px/var(--rule) 'Literata', Georgia, serif;
+  color: #2b241a;
+  caret-color: #b4533c;
+  outline: none;
+}
+
+.uf-input--title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.uf-input:focus {
+  background: linear-gradient(to bottom, transparent 20px, #b4533c 20px 21.5px, transparent 21.5px);
+}
+
+.uf-field-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  height: var(--rule);
+  white-space: nowrap;
+}
+
+.uf-field-note {
+  position: relative;
+  top: 1px;
+  font-size: 12px;
+  font-style: italic;
+  color: #625a41;
+}
+
+.uf-range {
+  display: block;
+  width: 100%;
+  height: var(--rule);
+  margin: 0;
+  accent-color: #2b241a;
+  cursor: pointer;
+}
+
+.uf-field-links {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.uf-field-dot {
+  color: rgba(43, 36, 26, 0.35);
+  font-size: 10px;
+}
+
+/* Посилання-кнопки («У тон корінця») — текст на лінії */
+.uf-link {
+  position: relative;
+  top: 1px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #2b241a;
+  font: 600 11px/var(--rule) 'Literata', Georgia, serif;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.uf-link--red {
+  color: #b4533c;
+}
+
+/* Зразки кольорів — кожен ряд у крок (24 + 2 + 2) */
+.uf-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.uf-swatch {
+  width: 24px;
+  height: 24px;
+  margin: 2px 0;
+  box-sizing: border-box;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 5px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+
+.uf-swatch--round {
+  border-radius: 50%;
+  border-color: rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s ease;
+}
+
+.uf-swatch.active {
+  border: 2.5px solid #2b241a;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.uf-swatch--round.active {
+  border-color: #d4af37;
+  box-shadow: 0 0 6px rgba(212, 175, 55, 0.8);
+}
+
+.uf-swatch-custom {
+  width: 26px;
+  height: 24px;
+  margin: 2px 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* Обкладинка: мініатюра — два кроки, кнопка — один */
+.uf-cover-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--rule);
+}
+
+.uf-cover-preview {
+  width: 39px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 4px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
+}
+
+.uf-cover-btn {
+  height: 24px;
+  padding: 0 14px;
+  border: 1.5px dashed rgba(43, 36, 26, 0.35);
+  border-radius: 6px;
+  background: #efebe1;
+  color: #2b241a;
+  font: 600 12.5px/1 'Literata', Georgia, serif;
+  cursor: pointer;
+}
+
+/* «Поділитись» у доці: як «Додати книжку»; коли посилку збирають — підсвічена */
+.shelf-share-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 244, 228, 0.3);
+  border-radius: 10px;
+  background: rgba(255, 244, 228, 0.15);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.shelf-share-btn:hover {
+  background: rgba(255, 244, 228, 0.24);
+}
+
+.shelf-share-btn.active {
+  background: rgba(212, 163, 115, 0.32);
+  border-color: rgba(212, 163, 115, 0.85);
+  color: #f6e3c8;
 }

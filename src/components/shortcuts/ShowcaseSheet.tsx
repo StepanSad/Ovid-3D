@@ -3,7 +3,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { useBackdropClose } from '../useBackdropClose';
+import { ALL_ACTIONS, bindingParts, useControls, type ActionId } from '../../controls/controls';
 import { ShortcutDemo, type DemoId, type DemoTexts } from './ShortcutDemos';
+import { KeyText } from './keyText';
 import '../AboutDialog.css';
 import './Shortcuts.css';
 
@@ -12,6 +14,7 @@ export interface ShowcaseItem {
   /** Ліва колонка рядка: клавіші, позначка «нове» тощо */
   lead: React.ReactNode;
   title: string;
+  /** Опис; «[Ctrl+E]», «[⋮]» у ньому показуються клавішами (KeyText) */
   desc: string;
   demo: DemoId;
 }
@@ -25,23 +28,41 @@ export interface ShowcaseGroup {
 /** Підписи для сцен мовою інтерфейсу */
 export function useDemoTexts(): DemoTexts {
   const { t } = useI18n();
+  const controls = useControls();
   return useMemo(() => {
     const s = t.shortcuts;
+    const r = t.reader;
+    // перша клавіша кожної дії — частинами для «ковпачків»: ['Ctrl', 'E']; без клавіші — порожньо
+    const keys = Object.fromEntries(
+      ALL_ACTIONS.map((id) => [id, controls.bindings[id][0] ? bindingParts(controls.bindings[id][0], s.keySpace) : []])
+    ) as Record<ActionId, string[]>;
     return {
-      tocLabel: t.reader.tocBookmark,
-      backLabel: t.reader.backBookmark,
+      keys,
+      lookToggle: controls.lookMode === 'toggle',
+      lookWheel: controls.lookWheel,
+      lookRotate: controls.lookRotate,
+      tocLabel: r.tocBookmark,
+      backLabel: r.backBookmark,
       sampleSearch: s.sampleSearch,
       sampleLabel: s.sampleLabel,
       sampleTitle: s.sampleTitle,
-      mouse: { wheel: s.mouseWheel, drag: s.mouseDrag, hold: s.mouseHold, click: s.mouseClick },
+      sampleNote: s.sampleNote,
+      timeLeft: [r.timeLeftChapter(r.timeMinutes(12)), r.timeLeftChapter(r.timeMinutes(11))],
+      parcelTo: t.parcel.box.to,
+      parcelName: s.sampleFriend,
+      updateLabel: t.updates.promptUpdate,
+      laterLabel: t.updates.promptLater,
+      mouse: { wheel: s.mouseWheel, wheelClick: s.mouseWheelClick, drag: s.mouseDrag, hold: s.mouseHold, click: s.mouseClick },
     };
-  }, [t]);
+  }, [t, controls]);
 }
 
 interface ShowcaseSheetProps {
   titleId: string;
   formNo: string;
   formKind: string;
+  /** Рядок під заголовком аркуша (у «Що нового» — жарт) */
+  note?: string;
   hint: string;
   closeLabel: string;
   groups: ShowcaseGroup[];
@@ -52,7 +73,7 @@ interface ShowcaseSheetProps {
   closeKeys?: string[];
 }
 
-export function ShowcaseSheet({ titleId, formNo, formKind, hint, closeLabel, groups, texts, onClose, closeKeys }: ShowcaseSheetProps) {
+export function ShowcaseSheet({ titleId, formNo, formKind, note, hint, closeLabel, groups, texts, onClose, closeKeys }: ShowcaseSheetProps) {
   const all = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const [selected, setSelected] = useState(() => all[0]?.id);
   const docRef = useRef<HTMLDivElement>(null);
@@ -124,9 +145,10 @@ export function ShowcaseSheet({ titleId, formNo, formKind, hint, closeLabel, gro
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        <div className="uf-form-no" id={titleId}>
+        <div className={note ? 'uf-form-no shortcuts-form-no--noted' : 'uf-form-no'} id={titleId}>
           {formNo} <small>· {formKind}</small>
         </div>
+        {note && <div className="shortcuts-note">{note}</div>}
 
         <div className="shortcuts-body">
           <div className="shortcuts-list" ref={listRef} role="listbox" aria-label={formNo}>
@@ -156,7 +178,9 @@ export function ShowcaseSheet({ titleId, formNo, formKind, hint, closeLabel, gro
               <ShortcutDemo id={current.demo} texts={texts} />
               <div className="shortcuts-caption" aria-live="polite">
                 <div className="shortcuts-caption-title">{current.title}</div>
-                <div className="shortcuts-caption-desc">{current.desc}</div>
+                <div className="shortcuts-caption-desc">
+                  <KeyText text={current.desc} />
+                </div>
               </div>
               <div className="shortcuts-hint">{hint}</div>
             </div>

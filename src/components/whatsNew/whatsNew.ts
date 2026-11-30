@@ -5,12 +5,25 @@
 import type { DemoId } from '../shortcuts/ShortcutDemos';
 
 /** Версія, до якої цей список змін */
-export const WHATS_NEW_VERSION = '1.3.0';
+export const WHATS_NEW_VERSION = '1.4.0';
 
 /** localStorage: остання версія, чиї зміни людина вже бачила */
 export const WHATS_NEW_SEEN_KEY = 'ovid_whats_new_seen';
 
-export type WhatsNewId = 'search' | 'dock' | 'guide' | 'steel' | 'editCard' | 'tKey';
+export type WhatsNewId =
+  | 'bookmarks'
+  | 'noteTools'
+  | 'marginNotes'
+  | 'notesList'
+  | 'timeLeft'
+  | 'lookAround'
+  | 'controls'
+  | 'shelfBook'
+  | 'parcel'
+  | 'updates'
+  | 'smooth'
+  | 'smoothZoom'
+  | 'sheets';
 
 export interface WhatsNewGroup {
   id: 'new' | 'fixed';
@@ -21,17 +34,19 @@ export const WHATS_NEW: WhatsNewGroup[] = [
   {
     id: 'new',
     items: [
-      { id: 'search', demo: 'search' },
-      { id: 'dock', demo: 'dockToggle' },
-      { id: 'guide', demo: 'help' },
-    ],
-  },
-  {
-    id: 'fixed',
-    items: [
-      { id: 'steel', demo: 'steel' },
-      { id: 'editCard', demo: 'editCard' },
-      { id: 'tKey', demo: 'contents' },
+      { id: 'bookmarks', demo: 'bookmark' },
+      { id: 'noteTools', demo: 'notes' },
+      { id: 'marginNotes', demo: 'marginNote' },
+      { id: 'notesList', demo: 'notesList' },
+      { id: 'timeLeft', demo: 'timeLeft' },
+      { id: 'lookAround', demo: 'lookAround' },
+      { id: 'controls', demo: 'controls' },
+      { id: 'shelfBook', demo: 'shelfBook' },
+      { id: 'parcel', demo: 'parcel' },
+      { id: 'updates', demo: 'updatePrompt' },
+      { id: 'smooth', demo: 'smooth' },
+      { id: 'smoothZoom', demo: 'zoomBook' },
+      { id: 'sheets', demo: 'sheets' },
     ],
   },
 ];

@@ -100,6 +100,18 @@ describe('AboutDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(3);
   });
 
+  it('reopens «Що нового» of this version for those who missed it', async () => {
+    const onShowWhatsNew = vi.fn();
+    render(
+      <I18nProvider>
+        <AboutDialog open onClose={vi.fn()} onShowWhatsNew={onShowWhatsNew} />
+      </I18nProvider>
+    );
+    await waitFor(() => expect(screen.getByTestId('about-version')).not.toHaveTextContent('…'));
+    fireEvent.click(screen.getByRole('button', { name: /Що нового у версії/ }));
+    expect(onShowWhatsNew).toHaveBeenCalledTimes(1);
+  });
+
   it('stays open when a text selection starts inside the sheet and is released on the backdrop', async () => {
     const { onClose } = await renderDialog();
     const overlay = screen.getByRole('dialog').parentElement as HTMLElement;

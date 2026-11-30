@@ -37,6 +37,7 @@ export function WhatsNewDialog({ open, onClose }: WhatsNewDialogProps) {
       titleId="whats-new-title"
       formNo={w.formNo}
       formKind={w.formKind(WHATS_NEW_VERSION)}
+      note={w.note}
       hint={w.hint}
       closeLabel={w.gotIt}
       groups={groups}

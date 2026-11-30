@@ -1,4 +1,6 @@
 import Dexie, { Table } from 'dexie';
+import type { Bookmark } from './components/shelf3d/bookmarks';
+import type { Annotation } from './components/shelf3d/annotations';
 
 export interface RenderPageItem {
   type: 'text' | 'image';
@@ -52,6 +54,10 @@ export interface BookRecord {
   shelf_position?: number;
   parsedPages?: RenderBookPage[]; // Кешовані розпарсені сторінки для миттєвого відкриття
   toc?: TocItem[];                // Кешований зміст з точними номерами сторінок
+  /** Закладки-язички (легкі, тож лежать просто в записі книги; див. shelf3d/bookmarks.ts) */
+  bookmarks?: Bookmark[];
+  /** Не показувати кінчики закладок на зрізі книжки на полиці (картка редагування) */
+  hideBookmarkTabs?: boolean;
 }
 
 /** Важкі дані книги: оригінальний файл і кеш розібраних сторінок. Ключ — uuid книги. */
@@ -139,6 +145,7 @@ export class OvidLocalDB extends Dexie {
   books!: Table<BookRecord, number>;
   bookData!: Table<BookData, string>;
   closet!: Table<ClosetRecord, string>;
+  annotations!: Table<Annotation, string>;
 
   constructor() {
     super('OvidDesktopDB');
@@ -155,6 +162,9 @@ export class OvidLocalDB extends Dexie {
     // v3: шафа з широкими полицями. Старі позиції книжок переносить closetStore.loadOrMigrateCloset —
     // у тій самій транзакції, що й запис шафи, тож половинчастого переносу не буває.
     this.version(3).stores({ closet: 'id' });
+    // v4: позначки читача (маркер, підкреслення, закреслення, ручка) — окремо від записів книжок, бо полиця читає
+    // таблицю books цілком, а позначок у книжці можуть бути сотні
+    this.version(4).stores({ annotations: 'id, bookUuid' });
   }
 }
 
