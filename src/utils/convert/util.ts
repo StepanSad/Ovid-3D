@@ -24,20 +24,6 @@ export function extensionOf(fileName: string): string {
   return i >= 0 ? name.slice(i + 1) : '';
 }
 
-const MEDIA_BY_EXT: Record<string, string> = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  svg: 'image/svg+xml',
-  bmp: 'image/bmp',
-};
-
-export function mediaTypeFromName(name: string): string {
-  return MEDIA_BY_EXT[extensionOf(name)] || 'application/octet-stream';
-}
-
 export function extFromMediaType(mediaType: string): string {
   const m = mediaType.toLowerCase();
   if (m.includes('jpeg') || m.includes('jpg')) return 'jpg';

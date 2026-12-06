@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   BAY_INNER,
-  BAY_PITCH,
   BOOK_GAP,
   DEFAULT_SPINE_RATIO,
   DIVIDER_T,
@@ -10,9 +9,10 @@ import {
   MIN_SPINE_RATIO,
   clampSpineRatio,
   layoutBooks,
-  rowYCenters,
   spineWidth,
 } from '../../../src/components/shelf3d/layout';
+
+const BAY_PITCH = BAY_INNER + DIVIDER_T;
 
 const book = (uuid: string, user_id: number | null = null) => ({
   uuid,
@@ -135,20 +135,5 @@ describe('layoutBooks (bay grid)', () => {
     const ratios = new Map([['a', 0.3]]);
     const layout = layoutBooks([book('a')], ratios);
     expect(layout.placements[0].width).toBeCloseTo(0.3);
-  });
-});
-
-describe('rowYCenters', () => {
-  it('is symmetric around zero', () => {
-    expect(rowYCenters(1)).toEqual([0]);
-    const two = rowYCenters(2, 1.5);
-    expect(two[0]).toBeCloseTo(0.75);
-    expect(two[1]).toBeCloseTo(-0.75);
-  });
-
-  it('orders rows top to bottom', () => {
-    const three = rowYCenters(3);
-    expect(three[0]).toBeGreaterThan(three[1]);
-    expect(three[1]).toBeGreaterThan(three[2]);
   });
 });

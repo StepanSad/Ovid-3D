@@ -15,7 +15,6 @@ import {
   ShelfMoveTarget,
   ShelfUploadTarget,
   UserBookProgress,
-  TranslationProgress,
 } from './types';
 import {
   BOOK_DEPTH,
@@ -44,8 +43,6 @@ import {
   averageColor,
   makeCoverCanvas,
   makePageEdgesCanvas,
-  makeProcessingCoverCanvas,
-  makeProcessingSpineCanvas,
   makeSpineCanvas,
   makeSprayedEdgesCanvas,
   makeUploadGhostCanvas,
@@ -109,7 +106,6 @@ export interface BookShelf3DProps {
   loading: boolean;
   showProgress: boolean;
   progressMap: Map<string, UserBookProgress>;
-  translationProgress: Map<string, TranslationProgress>;
   currentUserId?: number | null;
   isModalOpen?: boolean;
   onRead: (bookUuid: string) => void;
@@ -291,8 +287,6 @@ function BookMesh({
   isModalOpen,
   onSelect,
   onSpineRatio,
-  onArtReady,
-  processingProgress,
   isRecent,
   themeId,
   dragDist,
@@ -337,7 +331,6 @@ function BookMesh({
   const restY = shelfY + (emphasized ? 0.07 : 0);
 
   const [cloth, setCloth] = useState(CLOTH_FALLBACK);
-  const processing = book.status === 'processing';
 
   const dragPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), []);
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
@@ -351,13 +344,13 @@ function BookMesh({
   const handlePointerDown = useCallback((e: ThreeEvent<PointerEvent>) => {
     // клік коліщатком — книжка (копія) летить у посилку; без автопрокрутки Chromium
     if (e.button === 1) {
-      if (isModalOpen || processing || !onParcel) return;
+      if (isModalOpen || !onParcel) return;
       e.stopPropagation();
       e.nativeEvent.preventDefault();
       onParcel(book.uuid);
       return;
     }
-    if (isModalOpen || !draggable || processing) return;
+    if (isModalOpen || !draggable) return;
     if (dragPointerId.current !== null) return;
     e.stopPropagation();
     (e.target as Element).setPointerCapture?.(e.pointerId);
@@ -365,7 +358,7 @@ function BookMesh({
     dragPointerId.current = e.pointerId;
     // Затиснути книжку, не рухаючи мишу, — перегородка поруч із нею (рух скасовує й перетворюється на перетягування)
     onHoldStart?.(e, 'add-divider', { row, x: e.point.x });
-  }, [draggable, processing, dragPointerId, isModalOpen, onHoldStart, row, onParcel, book.uuid]);
+  }, [draggable, dragPointerId, isModalOpen, onHoldStart, row, onParcel, book.uuid]);
 
   const handlePointerMove = useCallback((e: ThreeEvent<PointerEvent>) => {
     if (isModalOpen) return;
@@ -571,7 +564,7 @@ function BookMesh({
       rz = 0;
     } else if (dragShift.current?.uuids.has(book.uuid)) {
       tx = position[0] + dragShift.current.amount;
-    } else if (hovered && !anySelected && !processing && !isModalOpen) {
+    } else if (hovered && !anySelected && !isModalOpen) {
       ty = shelfY + 0.04;
       tz = position[2] + 0.46;
     }
@@ -721,10 +714,10 @@ function BookMesh({
         <meshStandardMaterial attach="material-4" map={spineTex} roughness={0.44} envMap={bookEnvMap} envMapIntensity={initBook.current.sheen * 1.3} />
         <meshStandardMaterial attach="material-5" map={pagesTex.fore} roughness={0.9} />
       </mesh>
-      {isRecent && !processing && ribbonGeo && (
+      {isRecent && ribbonGeo && (
         <mesh geometry={ribbonGeo} material={ribbonMat} castShadow receiveShadow raycast={() => null} />
       )}
-      {!processing && tipsGeo && (
+      {tipsGeo && (
         <mesh
           ref={tipsRef}
           geometry={tipsGeo}
@@ -1110,7 +1103,6 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
   loading,
   showProgress,
   progressMap,
-  translationProgress,
   currentUserId,
   isModalOpen,
   onRead,
@@ -1906,8 +1898,6 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
           if (!book) return null;
           if (readingBook && readingBook.uuid === book.uuid) return null;
 
-          const progress = translationProgress.get(book.uuid);
-          const processingProgress = progress && progress.chaptersTotal > 0 ? progress.chaptersCompleted / progress.chaptersTotal : 0;
           return (
             <BookMesh
               key={p.uuid}
@@ -1920,8 +1910,6 @@ export const BookShelf3D: React.FC<BookShelf3DProps> = ({
               isModalOpen={isModalOpen || !!readingBook}
               onSelect={setSelectedUuid}
               onSpineRatio={handleSpineRatio}
-              onArtReady={() => {}}
-              processingProgress={processingProgress}
               isRecent={p.uuid === recentUuid}
               themeId={shelfTheme}
               dragDist={dragDist}

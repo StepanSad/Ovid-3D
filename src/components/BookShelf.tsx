@@ -1302,7 +1302,6 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
               loading={loading}
               showProgress={true}
               progressMap={bookProgressMap}
-              translationProgress={new Map()}
               currentUserId={1}
               isModalOpen={!!editingBook || aboutOpen || shortcutsOpen || whatsNewOpen || updatePromptOpen || controlsOpen || backupOpen}
               parcel={parcelView}

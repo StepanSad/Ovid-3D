@@ -882,14 +882,12 @@ export function ParcelBox3D({
     const main = mainRef.current;
     const spare = (1 - main) as Slot;
     const mainH = handles[main];
-    const spareH = handles[spare];
     const g = mainH.group;
     if (!g || !mainH.inside) return;
     const dt = Math.min(delta, 0.05);
     const st = stageRef.current;
     st.t += dt;
     const mainSize = BOX_SIZES[sizesRef.current[main]];
-    const spareSize = BOX_SIZES[sizesRef.current[spare]];
 
     // ── вигляд коробки на цьому етапі ──
     let offX = 0;

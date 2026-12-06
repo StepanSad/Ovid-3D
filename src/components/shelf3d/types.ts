@@ -10,7 +10,7 @@ export interface Book {
   book_cover_img_url: string | null;
   book_spine_img_url: string | null;
   user_id: number | null;
-  status: string | null; // 'ready' | 'processing' | 'error'
+  status: string | null; // 'ready'
   display_order?: number | null;
   shelf_id?: string | null;
   shelf_position?: number | null;
@@ -35,12 +35,6 @@ export interface UserBookProgress {
   updated_at: string;
 }
 
-export interface TranslationProgress {
-  phase: string;
-  chaptersCompleted: number;
-  chaptersTotal: number;
-}
-
 export interface ShelfUploadTarget {
   shelfSlotId?: number | null;
   row: number;
@@ -52,14 +46,4 @@ export interface ShelfMoveTarget {
   slotId: number | null;
   row: number;
   col: number;
-}
-
-export interface ShelfSlot {
-  id: number;
-  shelf_id: string;
-  row: number;
-  col: number;
-  sort_order: number;
-  label?: string | null;
-  is_public?: number | null;
 }

@@ -24,9 +24,6 @@
     "src"
   ],
   "exclude": [
-    "src/cli",
-    "src/scripts",
-    "src/worker",
     "node_modules"
   ]
 }

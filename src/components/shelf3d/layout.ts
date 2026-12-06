@@ -15,8 +15,6 @@ export const ROW_HEIGHT = 1.26;
 export const BAY_INNER = 2.35;
 /** Thickness of the vertical dividers between bays. */
 export const DIVIDER_T = 0.11;
-/** Horizontal distance between bay centers. */
-export const BAY_PITCH = BAY_INNER + DIVIDER_T;
 /** Content never grows wider than this many bays; it wraps to a new row. */
 export const MAX_CONTENT_COLS = 4;
 
@@ -581,133 +579,11 @@ function packBookGroups(
   return runs;
 }
 
-/** Vertical center of each row, rows stacked symmetrically around y = 0. */
-export function rowYCenters(
-  rowCount: number,
-  rowHeight: number = ROW_HEIGHT
-): number[] {
-  const centers: number[] = [];
-  for (let i = 0; i < rowCount; i++) {
-    centers.push(((rowCount - 1) / 2 - i) * rowHeight);
-  }
-  return centers;
-}
-
-export interface DropTarget {
-  rowCoord: number;
-  colCoord: number;
-  /** Content-relative row — same convention as `PlacedBook.row`. */
-  row: number;
-  /** World-space X center of the candidate bay. */
-  x: number;
-  /** 0-based insertion index among the bay's existing books, dragged book excluded. */
-  insertIndex: number;
-  /** Carried from the resolved bay so callers don't re-scan `layout.bays`. */
-  shelfSlotId: number | null;
-  bookUuids: string[];
-}
-
 /**
- * Map a live drag position to the bay it would land in and where among that
- * bay's books it would be inserted. Inverts the exact formulas
- * `layoutPhysicalSlots` uses to place bays/books, so a resolved target never
- * drifts from what's rendered. Returns null when dropped off the wall
- * entirely (including its empty ring) — `layout.bays` spans the full grid,
- * so landing on a ring cell resolves to that (possibly new) bay rather than
- * null, matching how the existing upload-into-the-ring flow works.
+ * The book the user touched last — the one that gets the ribbon bookmark and sits slightly pulled out of its row.
+ * `last_read_at` is an ISO string, so plain string comparison orders it; ties break toward the smaller uuid so the
+ * pick is deterministic.
  */
-export function resolveDropTarget(
-  worldX: number,
-  worldY: number,
-  layout: ShelfLayout,
-  draggedUuid: string,
-  bayInner: number = BAY_INNER,
-  rowHeight: number = ROW_HEIGHT
-): DropTarget | null {
-  const { totalRows, totalCols, bays, placements } = layout;
-  if (totalRows === 0 || totalCols === 0 || bays.length === 0) return null;
-  const pitch = bayInner + DIVIDER_T;
-
-  // Inverse of rowYCenters: centers[i] = ((totalRows-1)/2 - i) * rowHeight.
-  const visualRow = Math.round((totalRows - 1) / 2 - worldY / rowHeight);
-  if (visualRow < 0 || visualRow >= totalRows) return null;
-
-  // Inverse of the bay-center formula used for both placements and bays.
-  const visualCol = Math.round(worldX / pitch + totalCols / 2 - 0.5);
-  if (visualCol < 0 || visualCol >= totalCols) return null;
-
-  const bay = bays[visualRow * totalCols + visualCol];
-  if (!bay) return null;
-
-  // Public (seeded-collection) shelves reject drops entirely.
-  if (bay.isPublic) return null;
-
-  const placementByUuid = new Map(placements.map((p) => [p.uuid, p]));
-
-  // Capacity: the dragged book must physically fit. A same-bay reorder is
-  // always allowed (net width unchanged) — this only gates cross-bay drops,
-  // so an over-full bay can't be forced to spill into the divider.
-  if (!bay.bookUuids.includes(draggedUuid)) {
-    const dragged = placementByUuid.get(draggedUuid);
-    const draggedWidth = dragged?.width ?? spineWidth(undefined);
-    let usedWidth = 0;
-    let count = 0;
-    for (const uuid of bay.bookUuids) {
-      const p = placementByUuid.get(uuid);
-      if (!p) continue;
-      usedWidth += p.width;
-      count++;
-    }
-    usedWidth += Math.max(0, count - 1) * BOOK_GAP;
-    const needed = usedWidth + (count > 0 ? BOOK_GAP : 0) + draggedWidth;
-    if (needed > bayInner + 1e-6) return null;
-  }
-
-  let insertIndex = 0;
-  for (const uuid of bay.bookUuids) {
-    if (uuid === draggedUuid) continue;
-    const p = placementByUuid.get(uuid);
-    if (p !== undefined && p.x < worldX) insertIndex++;
-  }
-
-  return {
-    rowCoord: bay.rowCoord,
-    colCoord: bay.colCoord,
-    row: bay.row,
-    x: bay.x,
-    insertIndex,
-    shelfSlotId: bay.shelfSlotId,
-    bookUuids: bay.bookUuids,
-  };
-}
-
-/**
- * The book the user touched last — the one that gets the ribbon bookmark
- * and sits slightly pulled out of its row. `last_read_at` is a SQLite
- * CURRENT_TIMESTAMP string ("YYYY-MM-DD HH:MM:SS"), which orders correctly
- * under plain string comparison; ties break toward the smaller uuid so the
- * pick is deterministic. Books still importing can't have been read.
- */
-/**
- * Where a book sits on the wall, for the opening camera bias.
- *
- * Row index +1 because rowYCenters includes the empty top ring that
- * content rows are offset from. Returns null when the book isn't placed
- * (e.g. it finished importing after this layout was computed).
- */
-export function bookFocusPoint(
-  placements: ReadonlyArray<PlacedBook>,
-  rowCenters: ReadonlyArray<number>,
-  uuid: string | null
-): { x: number; y: number } | null {
-  if (!uuid) return null;
-  const placed = placements.find((p) => p.uuid === uuid);
-  if (!placed) return null;
-  const y = rowCenters[placed.row + 1];
-  if (y === undefined) return null;
-  return { x: placed.x, y };
-}
-
 export function pickMostRecentRead(
   books: ReadonlyArray<{ uuid: string; status: string | null }>,
   progress: ReadonlyMap<string, { last_read_at: string | null }>
@@ -715,7 +591,6 @@ export function pickMostRecentRead(
   let bestUuid: string | null = null;
   let bestAt = '';
   for (const book of books) {
-    if (book.status === 'processing') continue;
     const at = progress.get(book.uuid)?.last_read_at;
     if (!at) continue;
     if (

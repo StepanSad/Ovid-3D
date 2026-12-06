@@ -59,52 +59,6 @@
   );
 }
 
-.closet3d-blur-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  align-items: center;
-  justify-content: center;
-  background: rgba(23, 18, 16, 0.38);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  transition:
-    backdrop-filter 0.6s ease-out,
-    -webkit-backdrop-filter 0.6s ease-out,
-    opacity 0.6s ease-out;
-}
-
-.closet3d-blur-overlay.closet3d-blur-clear {
-  backdrop-filter: blur(0px);
-  -webkit-backdrop-filter: blur(0px);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.closet3d-loading {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  align-items: center;
-  justify-content: center;
-  background: #171210;
-  z-index: 4;
-}
-
-.closet3d-loading-quip {
-  margin: 0;
-  font-family: Georgia, 'Songti SC', serif;
-  font-style: italic;
-  font-size: 14px;
-  letter-spacing: 0.02em;
-  color: rgba(244, 234, 217, 0.65);
-}
-
 .closet3d-spinner {
   width: 36px;
   height: 36px;
@@ -112,11 +66,6 @@
   border-top-color: rgba(255, 240, 220, 0.85);
   border-radius: 50%;
   animation: closet3d-spin 0.9s linear infinite;
-}
-
-.closet3d-spinner.closet3d-blur-spinner {
-  width: 26px;
-  height: 26px;
 }
 
 @keyframes closet3d-spin {
@@ -201,10 +150,6 @@
   line-height: 28px;
 }
 
-.closet3d-panel-line-gap {
-  height: 28px;
-}
-
 .closet3d-panel-row {
   display: flex;
   justify-content: space-between;
@@ -223,10 +168,6 @@
 
 .closet3d-panel-num {
   font-variant-numeric: tabular-nums;
-}
-
-.closet3d-panel-red {
-  color: #b4533c;
 }
 
 /* 22 px сидить на 3 px нижче — піднімаємо на лінію */
@@ -606,8 +547,7 @@
   -moz-user-select: none !important;
 }
 
-.reading-back-btn,
-.reading-toc-btn {
+.reading-back-btn {
   background: rgba(30, 22, 16, 0.85);
   border: 1px solid rgba(255, 244, 228, 0.24);
   color: #f6efe2;
@@ -626,58 +566,10 @@
   outline: none;
 }
 
-.reading-back-btn:hover,
-.reading-toc-btn:hover {
+.reading-back-btn:hover {
   background: rgba(48, 36, 26, 0.95);
   border-color: rgba(255, 244, 228, 0.45);
   transform: translateY(-1px);
-}
-
-.reading-hint {
-  color: rgba(255, 244, 228, 0.55);
-  font-family: 'Literata', Georgia, serif;
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
-  user-select: none !important;
-  -webkit-user-select: none !important;
-}
-
-.reading-toc-drawer {
-  position: absolute;
-  top: 70px;
-  left: 24px;
-  width: min(380px, calc(100vw - 48px));
-  max-height: calc(100vh - 110px);
-  z-index: 10000;
-  background:
-    repeating-linear-gradient(
-      transparent,
-      transparent 27px,
-      rgba(94, 118, 169, 0.22) 27px,
-      rgba(94, 118, 169, 0.22) 28px
-    ),
-    linear-gradient(160deg, #f6f4ed 82%, #eae4d3);
-  border-radius: 12px;
-  box-shadow:
-    0 1px 0 #cfc8b8 inset,
-    0 24px 60px rgba(0, 0, 0, 0.65),
-    0 4px 16px rgba(0, 0, 0, 0.4);
-  display: flex;
-  flex-direction: column;
-  padding: 24px 20px 20px 28px;
-  animation: reading-toc-slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.reading-toc-drawer::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 14px;
-  border-left: 1.5px solid rgba(196, 90, 66, 0.45);
 }
 
 @keyframes reading-toc-slide-in {
@@ -689,93 +581,6 @@
     opacity: 1;
     transform: translateX(0) scale(1);
   }
-}
-
-.reading-toc-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid rgba(43, 36, 26, 0.15);
-}
-
-.reading-toc-title {
-  font-family: 'Cinzel', 'Literata', Georgia, serif;
-  font-size: 13px;
-  letter-spacing: 0.18em;
-  font-weight: 700;
-  color: #3b3022;
-}
-
-.reading-toc-close {
-  background: none;
-  border: none;
-  color: rgba(43, 36, 26, 0.5);
-  font-size: 22px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 4px;
-}
-
-.reading-toc-close:hover {
-  color: #1a140d;
-}
-
-.reading-toc-list {
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-right: 6px;
-  max-height: calc(100vh - 200px);
-  scrollbar-width: thin;
-  scrollbar-color: rgba(43, 36, 26, 0.25) transparent;
-}
-
-.reading-toc-item {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  background: none;
-  border: none;
-  text-align: left;
-  padding: 8px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-family: 'Literata', Georgia, serif;
-  transition: all 0.15s ease;
-}
-
-.reading-toc-item:hover {
-  background: rgba(43, 36, 26, 0.08);
-  transform: translateX(3px);
-}
-
-.reading-toc-label {
-  font-size: 14px;
-  color: #2b241a;
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.reading-toc-page {
-  font-family: 'Cinzel', Georgia, serif;
-  font-size: 12px;
-  color: #7b6f5d;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
-}
-
-.reading-toc-empty {
-  font-family: 'Literata', Georgia, serif;
-  font-style: italic;
-  font-size: 13px;
-  color: rgba(43, 36, 26, 0.6);
-  padding: 16px 0;
-  text-align: center;
 }
 
 @keyframes reading-ui-fade-in {
@@ -812,16 +617,6 @@
     border-radius: 18px 18px 0 0;
     padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
     animation: closet3d-sheet-in 0.3s ease both;
-  }
-
-  .reading-hint {
-    display: none;
-  }
-
-  .reading-toc-drawer {
-    left: 12px;
-    right: 12px;
-    width: auto;
   }
 
   @keyframes closet3d-sheet-in {
