@@ -35,6 +35,7 @@ import { isContentsHeading } from './pdfContents';
 import { StyleSheetIndex, emptyStyleSheet, parseStyleSheet, resolveStyle } from './epubStyles';
 import { lineSearchText, type PageHighlight } from './bookSearch';
 import { MARGIN_NOTE_MAX_LINES, layoutMarginNotes, type PageInk, type TextPos } from './annotations';
+import { lruGet, lruSet } from './lru';
 import {
   STYLE_BOLD,
   STYLE_ITALIC,
@@ -265,6 +266,9 @@ export function getTotalTocPages(totalItems: number): number {
 
 /* ───────────────────────── кеші ───────────────────────── */
 
+// Картинки (data URL) відкритих книжок: без межі кілька коміксів поспіль з'їдали сотні мегабайтів. Витіснена картинка
+// просто завантажиться знову, коли її сторінку малюватимуть (полотен тримаємо 16, тож 24 картинок вистачає з запасом).
+const MAX_CACHED_IMAGES = 24;
 const globalImageCache = new Map<string, HTMLImageElement>();
 
 /** LRU-кеш готових сторінок. Раніше кеш ріс без обмежень (по ~5 МБ на сторінку). */
@@ -273,21 +277,11 @@ const MAX_CACHED_CANVASES = 16;
 const persistentCanvasCache = new Map<string, HTMLCanvasElement>();
 
 function cacheGet(key: string): HTMLCanvasElement | undefined {
-  const c = persistentCanvasCache.get(key);
-  if (c) {
-    persistentCanvasCache.delete(key);
-    persistentCanvasCache.set(key, c);
-  }
-  return c;
+  return lruGet(persistentCanvasCache, key);
 }
 
 function cacheSet(key: string, canvas: HTMLCanvasElement) {
-  persistentCanvasCache.set(key, canvas);
-  while (persistentCanvasCache.size > MAX_CACHED_CANVASES) {
-    const oldest = persistentCanvasCache.keys().next().value;
-    if (oldest === undefined) break;
-    persistentCanvasCache.delete(oldest);
-  }
+  lruSet(persistentCanvasCache, key, canvas, MAX_CACHED_CANVASES);
 }
 
 const wordWidthCache = new Map<string, number>();
@@ -1050,11 +1044,11 @@ export function getRenderedPageCanvas(
   for (let bi = 0; bi < items.length; bi++) {
     const item = items[bi];
     if (item.type === 'image' && item.dataUrl && item.w && item.h) {
-      let img = globalImageCache.get(item.dataUrl);
+      let img = lruGet(globalImageCache, item.dataUrl);
       if (!img) {
         img = new Image();
         img.src = item.dataUrl;
-        globalImageCache.set(item.dataUrl, img);
+        lruSet(globalImageCache, item.dataUrl, img, MAX_CACHED_IMAGES);
       }
       // Одна картинка може стояти на двох сторінках (розворот): кожна сторінка підписується на завантаження
       // сама, інакше друга лишалась порожньою, бо скидався кеш лише тієї, що створила Image.
@@ -2725,7 +2719,7 @@ export async function parseFullEpub(
             }
 
             if (imgDataUrl) {
-              let img = globalImageCache.get(imgDataUrl);
+              let img = lruGet(globalImageCache, imgDataUrl);
               if (!img) {
                 img = new Image();
                 img.src = imgDataUrl;
@@ -2733,7 +2727,7 @@ export async function parseFullEpub(
                   img!.onload = () => res(true);
                   img!.onerror = () => res(false);
                 });
-                globalImageCache.set(imgDataUrl, img);
+                lruSet(globalImageCache, imgDataUrl, img, MAX_CACHED_IMAGES);
               }
 
               const natW = img.naturalWidth || 400;
@@ -2813,7 +2807,7 @@ export async function parseFullEpub(
 
           const svgHtml = node.outerHTML;
           const svgDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgHtml);
-          let img = globalImageCache.get(svgDataUrl);
+          let img = lruGet(globalImageCache, svgDataUrl);
           if (!img) {
             img = new Image();
             img.src = svgDataUrl;
@@ -2821,7 +2815,7 @@ export async function parseFullEpub(
               img!.onload = () => res(true);
               img!.onerror = () => res(false);
             });
-            globalImageCache.set(svgDataUrl, img);
+            lruSet(globalImageCache, svgDataUrl, img, MAX_CACHED_IMAGES);
           }
 
           const natW = img.naturalWidth || 300;

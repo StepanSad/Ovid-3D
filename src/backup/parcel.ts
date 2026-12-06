@@ -10,7 +10,6 @@
 import { db } from '../db';
 import { isPdfBuffer } from '../utils/fileFormat';
 import {
-  BACKUP_EXT,
   BACKUP_FORMAT,
   BACKUP_VERSION,
   BackupError,
@@ -22,6 +21,8 @@ import {
 import { ZipError, ZipWriter } from './zip';
 
 const PARCEL_MIME = 'application/octet-stream';
+/** Розширення посилки; резервна копія — .ovbak (BACKUP_EXT), щоб одне не прийняти за інше */
+export const PARCEL_EXT = 'ovd';
 /** Найдовше ім'я адресата в назві файлу */
 const MAX_NAME = 60;
 
@@ -122,5 +123,5 @@ export function addresseeForFile(to: string): string {
 /** Назва файлу посилки: «Посилка — Оля.ovd»; без адресата — «Посилка.ovd» */
 export function parcelFileName(prefix: string, to: string): string {
   const name = addresseeForFile(to);
-  return `${name ? `${prefix} — ${name}` : prefix}.${BACKUP_EXT}`;
+  return `${name ? `${prefix} — ${name}` : prefix}.${PARCEL_EXT}`;
 }

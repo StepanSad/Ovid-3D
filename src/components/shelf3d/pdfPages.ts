@@ -32,7 +32,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = `${process.env.PUBLIC_URL || ''}/pdf.wo
 
 /** pdf.js передає буфер у воркер і «від'єднує» його — даємо копію, щоб не зіпсувати fileData у БД. */
 function openPdf(buffer: ArrayBuffer): Promise<PDFDocumentProxy> {
-  return pdfjsLib.getDocument({ data: new Uint8Array(buffer.slice(0)) }).promise as Promise<PDFDocumentProxy>;
+  // isEvalSupported: false — pdf.js не збирає шрифти через eval: підготовлений PDF не виконає свій код (CVE-2024-4367)
+  return pdfjsLib.getDocument({ data: new Uint8Array(buffer.slice(0)), isEvalSupported: false }).promise as Promise<PDFDocumentProxy>;
 }
 
 async function renderPageToDataUrl(

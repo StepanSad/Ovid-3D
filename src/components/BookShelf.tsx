@@ -13,7 +13,9 @@ import { useI18n } from '../i18n';
 import { AboutDialog } from './AboutDialog';
 import { ParcelSlip, type SlipBook, type SlipView } from './ParcelSlip';
 import { exportParcel, parcelFileName } from '../backup/parcel';
-import { BACKUP_EXT, BackupError, importLibrary, planImport, readBackup, type BackupContents, type ImportPlan } from '../backup/libraryBackup';
+import { BACKUP_EXT, BackupError, importLibrary, planImport, readBackup, type BackupContents, type ImportPlan, type ImportResult } from '../backup/libraryBackup';
+import { PARCEL_EXT } from '../backup/parcel';
+import { BackupDialog } from './BackupDialog';
 import { loadAppInfo } from '../about/aboutInfo';
 import { downloadBlob } from '../utils/downloadBlob';
 import type { ParcelView } from './shelf3d/BookShelf3D';
@@ -293,7 +295,8 @@ const stampSizeOf = (id: string): readonly [number, number] => (stampById(id) ??
 type IncomingParcel = { kind: 'in'; stage: ParcelStage; contents: BackupContents; plan: ImportPlan; added?: number; boxDone?: boolean };
 type ParcelState = OutgoingParcel | IncomingParcel | { kind: 'error'; message: string; receiving: boolean };
 
-const isParcelFile = (file: File) => file.name.toLowerCase().endsWith(`.${BACKUP_EXT}`);
+const isParcelFile = (file: File) => file.name.toLowerCase().endsWith(`.${PARCEL_EXT}`);
+const isBackupFile = (file: File) => file.name.toLowerCase().endsWith(`.${BACKUP_EXT}`);
 const newOutgoing = (items: string[]): OutgoingParcel => ({ kind: 'out', stage: 'pack', items, to: '', withNotes: false, busy: false });
 
 export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
@@ -308,6 +311,13 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
   const [closet, setCloset] = useState<ClosetState | null>(null);
   const [wallpaper, setWallpaper] = useState(loadWallpaperPref);
   const [aboutOpen, setAboutOpen] = useState(false);
+  // «Резервна копія» (меню «?»); backupFile — копія .ovbak, перетягнута у вікно
+  const [backupOpen, setBackupOpen] = useState(false);
+  const [backupFile, setBackupFile] = useState<File | null>(null);
+  const closeBackup = useCallback(() => {
+    setBackupOpen(false);
+    setBackupFile(null);
+  }, []);
   // Посилка з книжками: «Поділитись» у доці — коробка в 3D і накладна; «Отримати посилку» в меню «?» (чи файл .ovd,
   // перетягнутий у вікно) — коробка приїжджає, розпаковується, книжки вилітають на полицю
   const [parcel, setParcel] = useState<ParcelState | null>(null);
@@ -377,13 +387,13 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'F1') return;
       e.preventDefault();
-      if (editingBook || aboutOpen || whatsNewOpen || updatePromptOpen || controlsOpen) return;
+      if (editingBook || aboutOpen || whatsNewOpen || updatePromptOpen || controlsOpen || backupOpen) return;
       setOpenDockMenu(null);
       setShortcutsOpen((open) => !open);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editingBook, aboutOpen, whatsNewOpen, updatePromptOpen, controlsOpen]);
+  }, [editingBook, aboutOpen, whatsNewOpen, updatePromptOpen, controlsOpen, backupOpen]);
 
   // Вікно оновлення: лише раз на знайдену версію і лише на полиці, коли нічого іншого не відкрито
   useEffect(() => {
@@ -394,7 +404,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
       }
       return;
     }
-    const busy = isReadingMode || !!editingBook || aboutOpen || !!parcel || shortcutsOpen || whatsNewOpen || controlsOpen;
+    const busy = isReadingMode || !!editingBook || aboutOpen || !!parcel || shortcutsOpen || whatsNewOpen || controlsOpen || backupOpen;
     let prompted: string | null = null;
     try {
       prompted = localStorage.getItem(UPDATE_PROMPTED_KEY);
@@ -408,7 +418,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
       /* без сховища вікно з'явиться й наступного запуску — не біда */
     }
     setUpdatePromptOpen(true);
-  }, [updateState, updatePromptOpen, isReadingMode, editingBook, aboutOpen, parcel, shortcutsOpen, whatsNewOpen, controlsOpen]);
+  }, [updateState, updatePromptOpen, isReadingMode, editingBook, aboutOpen, parcel, shortcutsOpen, whatsNewOpen, controlsOpen, backupOpen]);
 
   // Перший запуск оновленої програми: коли бібліотека завантажилась, один раз показуємо «Що нового»
   useEffect(() => {
@@ -897,6 +907,11 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
     setOpenDockMenu(null);
     try {
       const contents = await readBackup(file);
+      // копію (навіть перейменовану на .ovd) як посилку не імпортуємо — кажемо, де її відновити
+      if (!contents.library.parcel) {
+        setParcel({ kind: 'error', message: t.parcel.errIsBackup, receiving: true });
+        return;
+      }
       const plan = await planImport(contents);
       setParcel({ kind: 'in', stage: 'arrive', contents, plan });
     } catch (e) {
@@ -921,6 +936,21 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
       await db.books.update(rec.id, { shelf_row: row, shelf_col: col, shelf_position: position });
       placed.push({ uuid, spineRatio: ratio, shelf_row: row, shelf_col: col, shelf_position: position, status: 'completed' });
     }
+  };
+
+  /**
+   * Відновити з повної копії: у порожню шафу — як було в копії (шафа й місця книжок з неї), у непорожню — нові книжки
+   * на вільні місця, як із посилки
+   */
+  const restoreBackup = async (contents: BackupContents): Promise<ImportResult> => {
+    const before = new Set((await db.books.toArray()).map((b) => b.uuid));
+    const result = await importLibrary(contents);
+    if (!result.closet) {
+      const after = new Set((await db.books.toArray()).map((b) => b.uuid));
+      await placeArrived(contents.library.books.map((b) => b.uuid).filter((u) => !before.has(u) && after.has(u)));
+    }
+    await fetchLocalBooks();
+    return result;
   };
 
   /** Коробку відкрито: книжки — на полицю (вилітають із коробки), трохи згодом коробка йде */
@@ -1220,10 +1250,18 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
         if (Array.from(e.dataTransfer.items).some((i) => i.kind === 'file')) e.preventDefault();
       }}
       onDrop={(e) => {
-        const file = Array.from(e.dataTransfer.files).find(isParcelFile);
-        if (!file) return;
+        // посилка (.ovd) — коробкою, резервна копія (.ovbak) — у вікно відновлення
+        const files = Array.from(e.dataTransfer.files);
+        const parcelFile = files.find(isParcelFile);
+        const copy = files.find(isBackupFile);
+        if (!parcelFile && !copy) return;
         e.preventDefault();
-        void receiveParcel(file);
+        if (parcelFile) void receiveParcel(parcelFile);
+        else {
+          setOpenDockMenu(null);
+          setBackupFile(copy!);
+          setBackupOpen(true);
+        }
       }}
     >
       <input
@@ -1236,7 +1274,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
       <input
         ref={parcelFileRef}
         type="file"
-        accept={`.${BACKUP_EXT}`}
+        accept={`.${PARCEL_EXT}`}
         style={{ display: 'none' }}
         data-testid="parcel-file"
         onChange={(e) => {
@@ -1267,7 +1305,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
               progressMap={bookProgressMap}
               translationProgress={new Map()}
               currentUserId={1}
-              isModalOpen={!!editingBook || aboutOpen || shortcutsOpen || whatsNewOpen || updatePromptOpen || controlsOpen}
+              isModalOpen={!!editingBook || aboutOpen || shortcutsOpen || whatsNewOpen || updatePromptOpen || controlsOpen || backupOpen}
               parcel={parcelView}
               onParcel={toggleParcelBook}
               onParcelStageDone={onParcelStageDone}
@@ -1290,7 +1328,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
           </Suspense>
 
           {/* Плаваючий док — видимий на полиці, ховається суто під час читання або модалки */}
-          {!isReadingMode && !editingBook && !aboutOpen && !shortcutsOpen && !whatsNewOpen && !updatePromptOpen && !controlsOpen && !(stampMode && stampable) && (
+          {!isReadingMode && !editingBook && !aboutOpen && !shortcutsOpen && !whatsNewOpen && !updatePromptOpen && !controlsOpen && !backupOpen && !(stampMode && stampable) && (
             <div ref={dockRef} className="shelf-actions shelf-actions--floating">
               <button
                 type="button"
@@ -1498,6 +1536,20 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
                       className="shelf-help-item shelf-help-item-btn"
                       onClick={() => {
                         setOpenDockMenu(null);
+                        setBackupFile(null);
+                        setBackupOpen(true);
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" style={{ flexShrink: 0 }}>
+                        <path d="M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4zm-5 16a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm3-10H5V5h10v4z" />
+                      </svg>
+                      <span>{t.backup.menuItem}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="shelf-help-item shelf-help-item-btn"
+                      onClick={() => {
+                        setOpenDockMenu(null);
                         parcelFileRef.current?.click();
                       }}
                     >
@@ -1683,6 +1735,12 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
       )}
 
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} onShowWhatsNew={openWhatsNewFromAbout} />
+      <BackupDialog
+        open={backupOpen}
+        initial={backupFile}
+        onClose={closeBackup}
+        onRestore={restoreBackup}
+      />
       {/* Після відновлення перечитуємо все разом (полиці, шафу, тему, шпалери) — найпростіше перезапуском сторінки */}
       {stampMode && stampable && !isReadingMode && (
         <>

@@ -200,6 +200,34 @@
   cursor: default;
 }
 
+/* «Резервна копія» й вікно помилки: той самий бланк */
+.uf-doc.about-doc.backup-doc,
+.uf-doc.about-doc.error-doc {
+  max-width: 450px;
+}
+
+.about-value.backup-error {
+  color: #9a3b26;
+}
+
+/* Вікно помилки — на місці полиці, під заголовком вікна (кнопки вікна лишаються) */
+.error-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow: auto;
+  background: #171210;
+}
+
+/* текст помилки — дрібним, щоб було що переслати */
+.about-sub.error-detail {
+  overflow-wrap: anywhere;
+  opacity: 0.75;
+}
+
 /* Вікно «Вийшла нова версія» (UpdatePrompt): той самий бланк, лише вужчий */
 .uf-doc.about-doc.update-doc {
   max-width: 430px;

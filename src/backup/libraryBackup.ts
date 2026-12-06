@@ -1,5 +1,6 @@
 /**
- * Резервна копія бібліотеки: один файл .ovd (усередині — звичайний ZIP) — оригінальні файли книжок, записи книжок (місце читання, закладки,
+ * Резервна копія бібліотеки: один файл .ovbak (усередині — звичайний ZIP, той самий склад, що й у посилки .ovd;
+ * розширення різні, щоб копію не переплутати з посилкою) — оригінальні файли книжок, записи книжок (місце читання, закладки,
  * оформлення, місце на полиці), шафа (ряди, перегородки, підписи) і налаштування (тема полиці, шпалери, мова,
  * швидкість читання). Кеш розібраних сторінок не кладемо: він перебудується, коли книжку відкриють.
  *
@@ -89,12 +90,12 @@ export interface ExportResult {
   books: number;
 }
 
-/** Розширення файлу копії: своє, щоб копію не плутали з архівом книжки (.fb2.zip відкривається як книжка) */
-export const BACKUP_EXT = 'ovd';
+/** Розширення файлу копії: своє — не архів книжки (.fb2.zip відкривається як книжка) і не посилка (.ovd, parcel.ts) */
+export const BACKUP_EXT = 'ovbak';
 /** Тип Blob копії: нейтральний, щоб браузер не дописав до назви розширення архіву */
 const BACKUP_MIME = 'application/octet-stream';
 
-/** Уся бібліотека одним файлом .ovd; onProgress — після кожної книжки */
+/** Уся бібліотека одним файлом .ovbak; onProgress — після кожної книжки */
 export async function exportLibrary(
   options: { app?: string; now?: Date; onProgress?: (done: number, total: number) => void } = {}
 ): Promise<ExportResult> {
@@ -141,7 +142,7 @@ export async function exportLibrary(
   }
 }
 
-/** Назва файлу копії: «Ovid-бібліотека-2026-11-29.ovd» */
+/** Назва файлу копії: «Ovid-бібліотека-2026-11-29.ovbak» */
 export function backupFileName(prefix: string, now: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${prefix}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.${BACKUP_EXT}`;

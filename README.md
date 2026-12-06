@@ -50,7 +50,8 @@
 - **Пошук у книжці (Ctrl+F).** Збіги з уривками й номерами сторінок, а на папері — маркер. Стрічка «↩ НАЗАД» повертає туди, де ви читали.
 - **Закладки й нотатки.** Паперові закладки між сторінками (B) — їхні кінчики видно й на полиці. Маркер, підкреслення, закреслення, ручка й нотатки на полях (Ctrl+E), а все разом — у «Нотатках у книжці» (L) з експортом у файл .md.
 - **Скільки ще читати.** Під книжкою — «≈ 12 хв до кінця розділу», за вашою власною швидкістю читання.
-- **Поділитись книжками.** Книжки летять у картонну коробку, вона заклеюється скотчем, отримує адресата й марки, які ви наліплюєте самі з альбому (куди їде, хто везе — «Котопошта» чи «Овід · Пошта», оплата за вагою й особливі наліпки на кшталт «Крихке»), — і стає файлом .ovd. Друг розпаковує посилку, і книжки вилітають йому на полицю. З нотатками й закладками посилка заодно переносить бібліотеку на інший комп’ютер.
+- **Поділитись книжками.** Книжки летять у картонну коробку, вона заклеюється скотчем, отримує адресата й марки, які ви наліплюєте самі з альбому (куди їде, хто везе — «Котопошта» чи «Овід · Пошта», оплата за вагою й особливі наліпки на кшталт «Крихке»), — і стає файлом .ovd. Друг розпаковує посилку, і книжки вилітають йому на полицю. Нотатки й закладки можна покласти теж.
+- **Резервна копія.** «?» → «Резервна копія бібліотеки»: уся бібліотека одним файлом .ovbak — книжки, місця читання, закладки, нотатки, шафа й налаштування. Відновлення нічого не стирає.
 - **Налаштування керування.** Будь-яку клавішу читання можна змінити, як у грі; огляд книжки — утримувати чи перемикати, з поворотом камери чи без.
 - **Клавіші й жести (F1).** Довідка, де кожну дію показано маленькою анімацією. Панель інструментів під книжкою ховається сама: ↑ — показати, ↓ — сховати.
 - **Друкарська верстка.** Переноси слів, курсив і напівжирний, примітки внизу сторінки, титули й ілюстрації на всю сторінку.
@@ -110,7 +111,8 @@ Ovid Reader створено на основі [OVID](https://github.com/Gabriel
 - **Search in the book (Ctrl+F).** Matches with snippets and page numbers, and a highlighter mark right on the paper. The «↩ BACK» ribbon takes you back to where you were reading.
 - **Bookmarks and notes.** Paper bookmarks between the pages (B), with their tips showing on the shelf too. Highlighter, underline, strike-through, pen and notes in the margin (Ctrl+E), all gathered in «Notes in this book» (L) with export to a .md file.
 - **Time left.** «~12 min left in the chapter» under the book, based on your own reading speed.
-- **Share books.** Books fly into a cardboard box that gets taped and addressed, you stick stamps on it from an album (where it goes, who carries it — Catpost or Ovid Post, postage by weight and special labels like «Fragile»), and it becomes an .ovd file. Your friend unpacks the parcel and the books fly onto their shelves. With notes and bookmarks inside, a parcel also moves your library to another computer.
+- **Share books.** Books fly into a cardboard box that gets taped and addressed, you stick stamps on it from an album (where it goes, who carries it — Catpost or Ovid Post, postage by weight and special labels like «Fragile»), and it becomes an .ovd file. Your friend unpacks the parcel and the books fly onto their shelves. Notes and bookmarks can travel too.
+- **Library backup.** ? → «Library backup»: your whole library in one .ovbak file — books, reading places, bookmarks, notes, bookcase and settings. Restoring erases nothing.
 - **Controls settings.** Change any reading key, like in a game; look around the book by holding or toggling, with the camera turning or not.
 - **Keys and gestures (F1).** A guide that shows every action as a small animation. The tools panel under the book hides by itself: ↑ shows it, ↓ hides it.
 - **Print-like typesetting.** Hyphenation, italics and bold, footnotes at the bottom of the page, full-page title pages and illustrations.

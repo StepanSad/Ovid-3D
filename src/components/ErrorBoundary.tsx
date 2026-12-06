@@ -1,77 +1,88 @@
-// @ts-nocheck
+// Запобіжник: помилка рендеру не лишає чорне вікно. Пояснення, «Перезапустити» й «Зберегти резервну копію» — книжки
+// лежать у базі, тож їх можна зберегти навіть тоді, коли полиця не намалювалась.
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { detectLocale, getMessages } from '../i18n';
+import { BackupError } from '../backup/libraryBackup';
+import { saveLibraryBackup } from '../backup/saveBackup';
+import './AboutDialog.css';
+
+type Save = { step: 'idle' } | { step: 'saving' } | { step: 'saved'; books: number } | { step: 'failed'; message: string };
 
 interface Props {
   children?: ReactNode;
+  /** Перезапустити сторінку (у тестах — підміна) */
+  reload?: () => void;
 }
 
 interface State {
-  hasError: boolean;
   error: Error | null;
+  save: Save;
 }
 
 class ErrorBoundary extends Component<Props, State> {
-  constructor(props: Props) {
-    super(props);
-    this.state = { hasError: false, error: null };
+  state: State = { error: null, save: { step: 'idle' } };
+
+  static getDerivedStateFromError(error: unknown): Partial<State> {
+    return { error: error instanceof Error ? error : new Error(String(error)) };
   }
 
-  static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('Помилка інтерфейсу:', error, info.componentStack);
   }
 
-  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('ErrorBoundary caught an error:', error, errorInfo);
-  }
+  private restart = () => (this.props.reload ?? (() => window.location.reload()))();
 
-  handleRetry = () => {
-    this.setState({ hasError: false, error: null });
+  private save = async () => {
+    const t = getMessages(detectLocale());
+    this.setState({ save: { step: 'saving' } });
+    try {
+      const { books } = await saveLibraryBackup(t.backup.filePrefix);
+      this.setState({ save: { step: 'saved', books } });
+    } catch (e) {
+      const message =
+        e instanceof BackupError && e.code === 'too-big' ? t.backup.errTooBig : t.backup.errFailed(e instanceof Error ? e.message : String(e));
+      this.setState({ save: { step: 'failed', message } });
+    }
   };
 
   render() {
-    if (this.state.hasError) {
-      // Class components can't use the useI18n hook — resolve the locale
-      // directly. This screen renders rarely, so no need for reactivity.
-      const t = getMessages(detectLocale());
-      return (
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: '100vh',
-            padding: '20px',
-            textAlign: 'center',
-            fontFamily: 'system-ui, -apple-system, sans-serif',
-          }}
-        >
-          <h1 style={{ fontSize: '24px', marginBottom: '12px' }}>
-            {t.errors.somethingWentWrong}
-          </h1>
-          <p style={{ color: '#666', marginBottom: '24px', maxWidth: '400px' }}>
-            {t.errors.unexpectedError}
-          </p>
-          <button
-            onClick={this.handleRetry}
-            style={{
-              padding: '10px 24px',
-              fontSize: '16px',
-              borderRadius: '8px',
-              border: 'none',
-              background: '#4f46e5',
-              color: 'white',
-              cursor: 'pointer',
-            }}
-          >
-            {t.errors.tryAgain}
-          </button>
+    const { error, save } = this.state;
+    if (!error) return this.props.children;
+    // клас не може викликати useI18n — мову беремо напряму: екран рідкісний, реактивність не потрібна
+    const t = getMessages(detectLocale());
+    const e = t.errorScreen;
+    return (
+      <div className="error-screen">
+        <div className="uf-doc about-doc error-doc" role="alertdialog" aria-labelledby="error-title">
+          <div className="uf-form-no">
+            {t.backup.formNo} <small>· {e.formKind}</small>
+          </div>
+          <div className="about-row">
+            <div className="about-name update-title" id="error-title">
+              {e.title}
+            </div>
+            <div className="about-update-text">{e.text}</div>
+            <div className="about-sub error-detail">{error.message.slice(0, 200)}</div>
+          </div>
+          {save.step !== 'idle' && (
+            <div className="about-row">
+              <div className={save.step === 'failed' ? 'about-value backup-error' : 'about-value'} role="status">
+                {save.step === 'saving' ? t.backup.saving(0, 0) : save.step === 'saved' ? t.backup.saved(save.books) : save.message}
+              </div>
+            </div>
+          )}
+          <div className="about-actions">
+            <button type="button" className="about-btn about-btn--primary" onClick={this.restart}>
+              {e.restart}
+            </button>
+            <button type="button" className="about-btn" disabled={save.step === 'saving'} onClick={() => void this.save()}>
+              {e.save}
+            </button>
+          </div>
+          <div className="uf-hole" />
         </div>
-      );
-    }
-
-    return this.props.children;
+      </div>
+    );
   }
 }
 

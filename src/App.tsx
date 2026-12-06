@@ -1,6 +1,7 @@
 import React from 'react';
 import { BookShelf } from './components/BookShelf';
 import { TitleBar } from './components/TitleBar';
+import ErrorBoundary from './components/ErrorBoundary';
 import { I18nProvider } from './i18n';
 import './App.css';
 
@@ -19,7 +20,10 @@ function MainApp() {
       <TitleBar />
 
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
-        <BookShelf />
+        {/* помилка рендеру полиці чи читанки не лишає чорне вікно; заголовок із кнопками вікна — поза запобіжником */}
+        <ErrorBoundary>
+          <BookShelf />
+        </ErrorBoundary>
       </div>
     </div>
   );
