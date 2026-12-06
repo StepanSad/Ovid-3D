@@ -3,7 +3,6 @@ import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
 import { I18nProvider } from './i18n';
-import { registerServiceWorker } from './sw-register';
 import { startUiScale } from './uiScale';
 
 // Паперові аркуші ростуть разом із вікном (--ui-scale)
@@ -19,6 +18,3 @@ root.render(
     </I18nProvider>
   </React.StrictMode>
 );
-
-// PWA: register the service worker (production only) + "new version" prompt.
-registerServiceWorker();

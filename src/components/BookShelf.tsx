@@ -33,7 +33,6 @@ import { useUpdateState } from '../updates/useUpdateState';
 import { hasUpdateToInstall, shouldPromptUpdate, UPDATE_PROMPTED_KEY } from '../updates/updateState';
 import { UpdatePrompt } from '../updates/UpdatePrompt';
 import { db, BookRecord } from '../db';
-import { v4 as uuidv4 } from 'uuid';
 import {
   Book,
   ShelfMoveTarget,
@@ -739,7 +738,7 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
     const nextPosition = booksInSlot.reduce((m, b) => Math.max(m, b.shelf_position ?? 0), -1) + 1;
 
     const newBook: BookRecord = {
-      uuid: uuidv4(),
+      uuid: crypto.randomUUID(),
       title: title,
       author: author,
       coverUrl: coverDataUrl,

@@ -98,13 +98,6 @@ export const uk: Messages = {
     revokeShareFailed: 'Не вдалося скасувати посилання',
     loadingContent: 'Завантаження книги...',
   },
-  shared: {
-    linkInvalid: 'Посилання недійсне або застаріло',
-    loadBookFailed: 'Не вдалося завантажити книгу',
-    loadChapterFailed: 'Не вдалося завантажити розділ',
-    goToLibrary: 'До бібліотеки',
-    loadingSharedBook: 'Завантаження книги...',
-  },
   reader: {
     backToShelf: '← До полиці',
     navHint: 'Тягніть край сторінки мишкою · Стрілки ← → для гортання',
@@ -209,11 +202,6 @@ export const uk: Messages = {
         ? `До кінця книжки ${book} · ваша швидкість ≈ ${wpm} слів/хв`
         : `До кінця книжки ${book} · швидкість читання ще вимірюємо`,
   },
-  pwa: {
-    newVersion: 'Доступна нова версія',
-    refresh: 'Оновити',
-    updating: 'Оновлення...',
-  },
   editModal: {
     formNo: 'ФОРМА РЕДАГУВАННЯ',
     formKind: 'КАРТКА КНИГИ',
@@ -255,7 +243,7 @@ export const uk: Messages = {
     hideLicense: 'Сховати текст ліцензії',
     thirdPartyField: 'ТРЕТІ СТОРОНИ',
     thirdPartyText:
-      'Шрифт Literata (SIL OFL 1.1), шрифти LXGW, бібліотеки React, three.js, pdf.js, epub.js, JSZip, Dexie та інші з відкритим кодом: кожна за ліцензією своїх авторів.',
+      'Шрифт Literata (SIL OFL 1.1), бібліотеки React, three.js, pdf.js, epub.js, JSZip, Dexie та інші з відкритим кодом: кожна за ліцензією своїх авторів.',
     copyInfo: 'Копіювати версію',
     copied: 'Скопійовано',
     sourceField: 'ВИХІДНИЙ КОД',

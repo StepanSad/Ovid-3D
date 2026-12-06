@@ -53,7 +53,7 @@ export function makeWoodCanvas(
   if (!ctx) return canvas;
   const rand = seededRandom(seed);
 
-  // Base: dark walnut, sampled from the classic shelf's bookcase_bg.jpeg.
+  // Основа — темний горіх.
   // Верх і низ градієнта однакові, інакше по вертикалі виходив би шов.
   const base = ctx.createLinearGradient(0, 0, 0, height);
   base.addColorStop(0, '#54382a');

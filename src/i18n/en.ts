@@ -88,13 +88,6 @@ export const en = {
     revokeShareFailed: 'Failed to revoke share link',
     loadingContent: 'Loading book content...',
   },
-  shared: {
-    linkInvalid: 'This share link is invalid or expired',
-    loadBookFailed: 'Failed to load book',
-    loadChapterFailed: 'Failed to load chapter',
-    goToLibrary: 'Go to Library',
-    loadingSharedBook: 'Loading shared book...',
-  },
   reader: {
     backToShelf: '← Back to Shelf',
     navHint: 'Drag page edge with mouse • Arrow keys ← → to turn pages',
@@ -199,11 +192,6 @@ export const en = {
         ? `${book} to the end of the book · your pace ≈ ${wpm} words/min`
         : `${book} to the end of the book · still measuring your reading pace`,
   },
-  pwa: {
-    newVersion: 'New version available',
-    refresh: 'Refresh',
-    updating: 'Updating...',
-  },
   editModal: {
     formNo: 'EDIT FORM',
     formKind: 'BOOK CARD',
@@ -245,7 +233,7 @@ export const en = {
     hideLicense: 'Hide license text',
     thirdPartyField: 'THIRD PARTY',
     thirdPartyText:
-      'Literata font (SIL OFL 1.1), LXGW fonts, React, three.js, pdf.js, epub.js, JSZip, Dexie and other open-source libraries, each under its authors’ license.',
+      'Literata font (SIL OFL 1.1), React, three.js, pdf.js, epub.js, JSZip, Dexie and other open-source libraries, each under its authors’ license.',
     copyInfo: 'Copy version',
     copied: 'Copied',
     sourceField: 'SOURCE CODE',

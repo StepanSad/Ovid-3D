@@ -44,7 +44,6 @@ function getBestIconPath() {
     __dirname,
     path.join(__dirname, '../public'),
     path.join(__dirname, '../build'),
-    path.join(__dirname, '../dist'),
   ];
 
   for (const dir of candidateDirs) {
@@ -118,13 +117,9 @@ function createWindow() {
   });
 
   if (isDev) {
-    mainWindow.loadURL('http://localhost:3000').catch(() => {
-      mainWindow.loadURL('http://localhost:5173');
-    });
+    mainWindow.loadURL('http://localhost:3000');
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../build/index.html')).catch(() => {
-      mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
-    });
+    mainWindow.loadFile(path.join(__dirname, '../build/index.html'));
   }
 
   app.on('second-instance', () => {
