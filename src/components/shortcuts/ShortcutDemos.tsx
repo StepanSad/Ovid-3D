@@ -6,7 +6,7 @@ import type { MouseAction, ShortcutId } from './shortcutList';
 
 type CSSVars = React.CSSProperties & Record<`--${string}`, string | number>;
 
-/** Сцени довідки клавіш і ще кілька — для «Що нового» (тема «сталь», картка книжки, нове у 1.4.0) */
+/** Сцени довідки клавіш і ще кілька — для «Що нового» (тема «сталь», картка книжки, нове в останніх версіях) */
 export type DemoId =
   | ShortcutId
   | 'steel'
@@ -18,7 +18,10 @@ export type DemoId =
   | 'updatePrompt'
   | 'smooth'
   | 'controls'
-  | 'sheets';
+  | 'sheets'
+  | 'backup'
+  | 'errorScreen'
+  | 'safety';
 
 export interface DemoTexts {
   /** Підписи стрічки на книжці: «ЗМІСТ» і «↩ НАЗАД» */
@@ -32,13 +35,15 @@ export interface DemoTexts {
   sampleNote: string;
   /** Підпис у доку «≈ 12 хв до кінця розділу» — до і після перегортання */
   timeLeft: [string, string];
-  /** Файл резервної копії бібліотеки */
   /** Ярлик посилки: «КОМУ:» і ім'я */
   parcelTo: string;
   parcelName: string;
   /** Кнопки вікна «Вийшла нова версія» */
   updateLabel: string;
   laterLabel: string;
+  /** Кнопки вікна помилки */
+  restartLabel: string;
+  saveCopyLabel: string;
   mouse: Record<MouseAction, string>;
   /** Перша клавіша кожної дії з налаштувань керування — частинами (['Ctrl', 'E']); без клавіші — порожньо */
   keys: Record<ActionId, string[]>;
@@ -342,6 +347,59 @@ function demoFor(id: DemoId, tx: DemoTexts): React.ReactNode {
             />
           ))}
           <Inputs mouse={{ label: tx.mouse.wheelClick, wheel: true }} />
+        </Stage>
+      );
+    case 'backup':
+      // книжки з полиці летять в один файл .ovbak
+      return (
+        <Stage loop={5.5} name="backup">
+          <Case />
+          <div className="kd-file">
+            <i className="kd-file-fold" />
+            <i className="kd-file-ribbon" />
+            <b className="kd-file-name">OVBAK</b>
+          </div>
+          {FLYING.map((f, i) => (
+            <i
+              key={i}
+              className="kd-fly"
+              style={{ left: f.x, top: f.y, height: f.h, background: f.color, '--dx': `${f.dx}px`, '--dy': `${f.dy}px`, '--d': i * 0.07 } as CSSVars}
+            />
+          ))}
+          <Inputs mouse={{ label: tx.mouse.click }} />
+        </Stage>
+      );
+    case 'errorScreen':
+      // полиця гасне — і замість порожнечі аркуш із двома кнопками
+      return (
+        <Stage loop={5} name="error">
+          <Case />
+          <i className="kd-crash" />
+          <div className="kd-prompt kd-prompt--error">
+            <i className="kd-sheet-title" />
+            <i className="kd-prompt-line" />
+            <i className="kd-prompt-line kd-prompt-line--short" />
+            <span className="kd-prompt-btns">
+              <span className="kd-prompt-btn kd-prompt-btn--go">{tx.restartLabel}</span>
+              <span className="kd-prompt-btn">{tx.saveCopyLabel}</span>
+            </span>
+          </div>
+          <Cursor />
+          <Inputs mouse={{ label: tx.mouse.click }} />
+        </Stage>
+      );
+    case 'safety':
+      // код із PDF намагається вистрибнути — і впирається в замок
+      return (
+        <Stage loop={4.5} name="safety">
+          <div className="kd-pdf">
+            <b>PDF</b>
+            <i className="kd-prompt-line" />
+            <i className="kd-prompt-line" />
+            <i className="kd-prompt-line kd-prompt-line--short" />
+          </div>
+          <span className="kd-code">{'</>'}</span>
+          <i className="kd-lock" />
         </Stage>
       );
     case 'updatePrompt':

@@ -3781,6 +3781,226 @@
 }
 
 /* Без анімацій — нерухомий кадр із середини дії */
+/* Резервна копія: аркуш-файл із загнутим кутом і стрічкою, у нього летять книжки (kd-fly) */
+.kd-d-backup .kd-case {
+  transform: translateX(-30px) scale(0.78);
+  transform-origin: 0 50%;
+}
+
+.kd-file {
+  position: absolute;
+  left: 202px;
+  top: 50px;
+  width: 62px;
+  height: 80px;
+  z-index: 2;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(transparent 0 9px, rgba(94, 118, 169, 0.22) 9px 10px),
+    linear-gradient(160deg, #f6f4ed 80%, #e6dfca);
+  box-shadow: 0 9px 18px rgba(0, 0, 0, 0.5);
+  animation: kd-box var(--loop) infinite;
+}
+
+.kd-file-fold {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 16px;
+  height: 16px;
+  background: linear-gradient(225deg, #2f1e12 50%, #d6ccb2 50%);
+}
+
+.kd-file-ribbon {
+  position: absolute;
+  left: 9px;
+  top: -4px;
+  width: 7px;
+  height: 36px;
+  background: linear-gradient(90deg, #8e1f1a, #b8322a 50%, #8e1f1a);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%);
+}
+
+.kd-file-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  text-align: center;
+  color: #23396b;
+  font: 700 11px/13px 'Literata', Georgia, serif;
+  letter-spacing: 0.06em;
+}
+
+/* Вікно помилки: полиця гасне, аркуш виїжджає знизу, курсор натискає «Перезапустити» */
+.kd-crash {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #171210;
+  animation: kd-crash var(--loop) infinite;
+}
+
+@keyframes kd-crash {
+  0%,
+  6% {
+    opacity: 0;
+  }
+  10%,
+  66% {
+    opacity: 1;
+  }
+  74%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.kd-prompt.kd-prompt--error {
+  left: 50px;
+  width: 200px;
+}
+
+.kd-d-error .kd-cursor {
+  animation: kd-err-cursor var(--loop) infinite;
+}
+
+@keyframes kd-err-cursor {
+  0%,
+  20% {
+    opacity: 0;
+    transform: translate(220px, 170px);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(220px, 170px);
+  }
+  44% {
+    transform: translate(96px, 106px) scale(1);
+  }
+  50% {
+    transform: translate(96px, 106px) scale(0.85);
+  }
+  54% {
+    opacity: 1;
+    transform: translate(96px, 106px) scale(1);
+  }
+  62%,
+  100% {
+    opacity: 0;
+    transform: translate(130px, 150px);
+  }
+}
+
+/* Безпека: з PDF вистрибує «</>», впирається в замок і гасне */
+.kd-pdf {
+  position: absolute;
+  left: 56px;
+  top: 40px;
+  width: 78px;
+  height: 104px;
+  padding: 10px 10px 0;
+  border-radius: 4px;
+  background: linear-gradient(160deg, #f6f4ed 82%, #e6dfca);
+  box-shadow: 0 9px 18px rgba(0, 0, 0, 0.5);
+}
+
+.kd-pdf b {
+  display: block;
+  color: #a3402c;
+  font: 700 12px/14px 'Literata', Georgia, serif;
+  letter-spacing: 0.08em;
+}
+
+.kd-code {
+  position: absolute;
+  left: 84px;
+  top: 112px;
+  z-index: 3;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #2b241a;
+  color: #ffb4a4;
+  font: 700 11px/17px 'Courier New', monospace;
+  animation: kd-code var(--loop) infinite;
+}
+
+@keyframes kd-code {
+  0%,
+  14% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(0, 0);
+    animation-timing-function: ease-in;
+  }
+  44% {
+    opacity: 1;
+    transform: translate(84px, -24px) rotate(10deg);
+    animation-timing-function: ease-out;
+  }
+  56% {
+    opacity: 1;
+    transform: translate(44px, -6px) rotate(-20deg);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: translate(34px, 14px) rotate(-40deg);
+  }
+}
+
+.kd-lock {
+  position: absolute;
+  left: 202px;
+  top: 82px;
+  width: 30px;
+  height: 24px;
+  border-radius: 5px;
+  background: linear-gradient(#e0b863, #b88a35);
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.45);
+  animation: kd-lock var(--loop) infinite;
+}
+
+.kd-lock::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: -13px;
+  width: 16px;
+  height: 18px;
+  border: 3px solid #cfd2d6;
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+}
+
+.kd-lock::after {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 8px;
+  width: 4px;
+  height: 8px;
+  border-radius: 2px;
+  background: #5a3d12;
+}
+
+@keyframes kd-lock {
+  0%,
+  42% {
+    transform: scale(1);
+  }
+  47% {
+    transform: scale(1.16);
+  }
+  54%,
+  100% {
+    transform: scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kd-stage *,
   .kd-stage *::before {

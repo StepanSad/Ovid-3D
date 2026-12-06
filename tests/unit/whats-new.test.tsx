@@ -63,13 +63,10 @@ describe('WhatsNewDialog', () => {
     const items = WHATS_NEW.flatMap((g) => g.items);
     expect(dialog).toHaveTextContent(`ВЕРСІЯ ${WHATS_NEW_VERSION}`);
     expect(screen.getAllByRole('option')).toHaveLength(items.length);
-    expect(dialog.querySelector('[data-id="bookmarks"]')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getAllByText('нове')).toHaveLength(items.length);
-    expect(dialog.querySelector('.kd-d-bookmark')).not.toBeNull();
-
-    // посилка: на ярлику коробки — «КОМУ:» і ім'я
-    fireEvent.click(dialog.querySelector('[data-id="parcel"]')!);
-    expect(dialog.querySelector('.kd-d-parcel .kd-box-label')).toHaveTextContent('КОМУ:Оля');
+    expect(dialog.querySelector('[data-id="backup"]')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByText('нове')).toHaveLength(2);
+    expect(screen.getAllByText('виправлено')).toHaveLength(1);
+    expect(dialog.querySelector('.kd-d-backup .kd-file-name')).toHaveTextContent('OVBAK');
 
     fireEvent.click(screen.getByRole('button', { name: 'Зрозуміло' }));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -88,42 +85,33 @@ describe('WhatsNewDialog', () => {
       expect(dialog.querySelector('.kd-stage')).not.toBeNull();
       expect(dialog.querySelector('.shortcuts-caption-title')).toHaveTextContent(uk.whatsNew.items[item.id].title);
     }
-    pick('timeLeft');
-    expect(dialog.querySelector('.kd-d-timeleft')).toHaveTextContent('≈ 12 хв до кінця розділу');
-    expect(dialog.querySelector('.kd-d-timeleft')).toHaveTextContent('≈ 11 хв до кінця розділу');
-    pick('updates');
-    expect(dialog.querySelector('.kd-d-update')).toHaveTextContent('Оновити');
-    expect(dialog.querySelector('.kd-d-update')).toHaveTextContent('Пізніше');
-    pick('marginNotes');
-    expect(dialog.querySelector('.kd-d-marginnote')).toHaveTextContent('Гарно сказано!');
-    pick('smooth');
-    expect(dialog.querySelector('.kd-d-smooth')).toHaveTextContent('ЗМІСТ');
+    pick('errorScreen');
+    expect(dialog.querySelector('.kd-d-error')).toHaveTextContent('Перезапустити');
+    expect(dialog.querySelector('.kd-d-error')).toHaveTextContent('Зберегти копію');
+    pick('safety');
+    expect(dialog.querySelector('.kd-d-safety')).toHaveTextContent('PDF');
   });
 
-  it('jokes under the title that the changes barely fit on the sheet', () => {
+  it('jokes under the title that this time everything fits', () => {
     render(
       <I18nProvider>
         <WhatsNewDialog open onClose={() => {}} />
       </I18nProvider>
     );
     expect(screen.getByRole('dialog').querySelector('.shortcuts-note')).toHaveTextContent(
-      'Змін багато, боялись, що не вмістимо у цей аркуш.'
+      'Цього разу все вмістилося із запасом.'
     );
   });
 
-  it('shows keys and the ⋮ button in the descriptions as key caps, not as words in italics', () => {
+  it('shows keys in the descriptions as key caps, not as words in italics', () => {
     render(
       <I18nProvider>
         <WhatsNewDialog open onClose={() => {}} />
       </I18nProvider>
     );
-    const dialog = screen.getByRole('dialog');
-    const desc = () => dialog.querySelector('.shortcuts-caption-desc')!;
-    // «Закладки»: [B] або [⋮]
-    expect([...desc().querySelectorAll('kbd.sc-key')].map((k) => k.textContent)).toEqual(['B', '⋮']);
+    const desc = () => screen.getByRole('dialog').querySelector('.shortcuts-caption-desc')!;
+    // «Резервна копія»: меню «?»
+    expect([...desc().querySelectorAll('kbd.sc-key')].map((k) => k.textContent)).toEqual(['?']);
     expect(desc().textContent).not.toContain('[');
-    fireEvent.click(dialog.querySelector('[data-id="noteTools"]')!);
-    expect([...desc().querySelectorAll('kbd.sc-key')].map((k) => k.textContent)).toEqual(['Ctrl', 'E', 'H', 'U', 'X', 'P', 'E', 'Ctrl', 'Z']);
-    expect(desc()).toHaveTextContent('Ctrl+E вмикає нотатки');
   });
 });

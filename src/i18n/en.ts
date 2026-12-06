@@ -455,64 +455,24 @@ export const en = {
   whatsNew: {
     formNo: 'WHAT IS NEW',
     formKind: (version: string) => `VERSION ${version}`,
-    note: 'So many changes, we feared they would not fit on this sheet.',
+    note: 'This time everything fits, with room to spare.',
     hint: 'Pick a change to watch how it works',
     gotIt: 'Got it',
     badgeNew: 'new',
     badgeFixed: 'fixed',
     groups: { new: 'New', fixed: 'Fixed' },
     items: {
-      bookmarks: {
-        title: 'Bookmarks',
-        desc: '[B] or [⋮] slips a paper tab between the pages, with the page number on it. Click a tab to go there; the «↩ BACK» ribbon brings you back.',
+      backup: {
+        title: 'Library backup',
+        desc: '[?] → «Library backup»: everything in one .ovbak file — books with reading places, bookmarks and notes, the bookcase and settings. Restoring first shows what will be added and erases nothing. A backup cannot be mistaken for a parcel (.ovd).',
       },
-      noteTools: {
-        title: 'Note tools',
-        desc: '[Ctrl+E] turns notes on: highlighter [H], underline [U], strike-through [X], pen [P], eraser [E] — exact to the letter. [Ctrl+Z] undoes. While notes are off, the letters do nothing.',
+      errorScreen: {
+        title: 'An error is not a black window',
+        desc: 'If something breaks, a sheet appears instead of an empty window: «Restart» — or first «Save a backup». Your books stay in the library.',
       },
-      marginNotes: {
-        title: 'Notes in the margin',
-        desc: 'In notes mode, [N] and a selection open a card: write your thought and it appears in the margin by the line, the text underlined with dashes. Click it to read or change it.',
-      },
-      notesList: {
-        title: 'Notes in this book',
-        desc: '[L] or [⋮] lists every mark and note of the book by chapter, with filters. Click one to go there; «Export» saves them all to a .md file.',
-      },
-      timeLeft: {
-        title: 'Time left in the chapter',
-        desc: 'Under the book: «~12 min left in the chapter». The app learns your own reading speed as you turn the pages.',
-      },
-      lookAround: {
-        title: 'Look around the book',
-        desc: 'Hold [Shift] (or click the wheel) and move the mouse: the book glides after it. With the wheel zoom you can see every corner of the page, the edge and the bookmark tabs. Turning the camera too can be switched on in Settings.',
-      },
-      controls: {
-        title: 'Controls settings',
-        desc: '[?] → «Settings» (or [⋮] while reading): change any reading key, like in a game; choose to hold or toggle looking around; switch the camera’s turning on or off — by default the book only slides.',
-      },
-      shelfBook: {
-        title: 'Bookmarks on the shelf',
-        desc: 'Take a book from the shelf and the tips of its bookmarks peek out of the page edge (you can hide them in the book card). The book you are reading has a silk ribbon.',
-      },
-      parcel: {
-        title: 'Share books',
-        desc: '«Share» in the dock brings a cardboard box into view. Click a book with the mouse wheel (or «+ Into the parcel» on its card) and it flies into the box. «Finish» tapes it shut, sticks a stamp on and asks who it is for. You get an .ovd file: your friend opens it with [?] → «Receive a parcel», and the books fly onto their shelves. Your own notes and bookmarks can go in too.',
-      },
-      updates: {
-        title: 'Updates when it suits you',
-        desc: 'A new version lights a green lamp on [?] and asks once: «Update» or «Later». About shows what is new in your version at any time.',
-      },
-      smoothZoom: {
-        title: 'Smooth zoom',
-        desc: 'The mouse wheel now zooms the book smoothly while reading: the camera glides to the new distance instead of jumping with every notch.',
-      },
-      sheets: {
-        title: 'Ruled sheets',
-        desc: 'The guide, What’s new, About, Settings, cards and drawers: every line of text sits exactly on a ruled line. And the sheets grow with your screen, so nothing is tiny on a big monitor. Keys in descriptions show as key caps, like [⋮].',
-      },
-      smooth: {
-        title: 'Smoother',
-        desc: 'Marks and notes fade in and out, search hits appear softly, drawers close as gently as they open, and the ribbon flips its label.',
+      safety: {
+        title: 'Safer books',
+        desc: 'A crafted PDF can no longer run its own code inside the app, and the window stays off the network — only the update check goes online. The app is also about 15 MB smaller.',
       },
     },
   },

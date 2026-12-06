@@ -52,6 +52,8 @@ export function useDemoTexts(): DemoTexts {
       parcelName: s.sampleFriend,
       updateLabel: t.updates.promptUpdate,
       laterLabel: t.updates.promptLater,
+      restartLabel: t.errorScreen.restart,
+      saveCopyLabel: t.backup.save,
       mouse: { wheel: s.mouseWheel, wheelClick: s.mouseWheelClick, drag: s.mouseDrag, hold: s.mouseHold, click: s.mouseClick },
     };
   }, [t, controls]);
