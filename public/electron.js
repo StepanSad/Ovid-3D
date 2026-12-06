@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, screen, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { isSafeExternalUrl } = require('./safe-url');
+const { reportDownloads } = require('./download-report');
 const { createUpdateService, initialState: initialUpdateState } = require('./updater');
 
 // Зібрана програма живе у власному профілі «Ovid Reader», окремо від dev-запуску: у package.json немає
@@ -81,6 +82,9 @@ function createWindow() {
     },
     show: false,
   });
+
+  // Що сталося з файлом, який користувач зберігає з вікна (копія бібліотеки, посилка): іде запис, готово, скасовано, не вдалося
+  reportDownloads(mainWindow.webContents.session);
 
   // Посилання з вікна («Про програму» тощо) відкриваються в системному браузері, а не в самій програмі,
   // і головне вікно ніколи не переходить на чужу адресу: воно має доступ до electronAPI.
@@ -218,6 +222,20 @@ ipcMain.handle('update-get-state', (event) => (updateService && fromMainWindow(e
 ipcMain.handle('update-check', (event) => (updateService && fromMainWindow(event) ? updateService.check() : noUpdates()));
 ipcMain.handle('update-download', (event) => (updateService && fromMainWindow(event) ? updateService.download() : noUpdates()));
 ipcMain.handle('update-install', (event) => Boolean(updateService && fromMainWindow(event) && updateService.install()));
+
+// Скільки місця вільно на диску профілю: там Chromium тримає велику копію бібліотеки, поки вона збирається,
+// тож «Зберегти копію» питає про це до початку й у дорозі (null — дізнатися не вдалося)
+ipcMain.handle('disk-free-space', async (event) => {
+  if (!fromMainWindow(event)) return null;
+  try {
+    const dir = app.getPath('userData');
+    const stats = await fs.promises.statfs(dir);
+    const root = path.parse(dir).root;
+    return { free: Number(stats.bavail) * Number(stats.bsize), drive: /^[A-Za-z]:/.test(root) ? root.slice(0, 2) : undefined };
+  } catch (e) {
+    return null;
+  }
+});
 
 app.whenReady().then(() => {
   createWindow();

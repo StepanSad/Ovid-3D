@@ -12,13 +12,12 @@ import { isPdfBuffer } from '../utils/fileFormat';
 import {
   BACKUP_FORMAT,
   BACKUP_VERSION,
-  BackupError,
   LIBRARY_ENTRY,
   type BackupBook,
   type BackupLibrary,
   type ExportResult,
 } from './libraryBackup';
-import { ZipError, ZipWriter } from './zip';
+import { ZipWriter } from './zip';
 
 const PARCEL_MIME = 'application/octet-stream';
 /** Розширення посилки; резервна копія — .ovbak (BACKUP_EXT), щоб одне не прийняти за інше */
@@ -50,63 +49,58 @@ export async function exportParcel(uuids: string[], options: ParcelOptions): Pro
   const ordered = uuids.map((u) => byUuid.get(u)).filter((r): r is NonNullable<typeof r> => !!r);
   const zip = new ZipWriter(now);
   const books: BackupBook[] = [];
-  try {
-    for (let i = 0; i < ordered.length; i++) {
-      const rec = ordered[i];
-      const data = await db.bookData.get(rec.uuid);
-      const fileData = data?.fileData ?? rec.fileData;
-      // без важкого, без місця на полиці; особисте — лише якщо просили
-      const {
-        id,
-        fileData: legacyFile,
-        parsedPages,
-        toc,
-        spineUrl,
-        lastRead,
-        shelf_row,
-        shelf_col,
-        shelf_position,
-        progress,
-        bookmarks,
-        hideBookmarkTabs,
-        ...look
-      } = rec;
-      let file: string | undefined;
-      if (fileData && fileData.byteLength > 0) {
-        file = `files/${safeName(rec.uuid)}.${isPdfBuffer(fileData) ? 'pdf' : 'epub'}`;
-        zip.add(file, fileData);
-      }
-      const personal = options.withNotes
-        ? {
-            progress,
-            lastRead: new Date(new Date(lastRead).getTime() || now.getTime()).toISOString(),
-            ...(bookmarks ? { bookmarks } : {}),
-            ...(hideBookmarkTabs ? { hideBookmarkTabs } : {}),
-          }
-        : // «читали» на початку епохи: у того, в кого книжка вже є, посилка нічого не перепише
-          { progress: 0, lastRead: new Date(0).toISOString() };
-      books.push({ ...look, ...personal, ...(file ? { file } : {}) });
-      options.onProgress?.(i + 1, ordered.length);
+  for (let i = 0; i < ordered.length; i++) {
+    const rec = ordered[i];
+    const data = await db.bookData.get(rec.uuid);
+    const fileData = data?.fileData ?? rec.fileData;
+    // без важкого, без місця на полиці; особисте — лише якщо просили
+    const {
+      id,
+      fileData: legacyFile,
+      parsedPages,
+      toc,
+      spineUrl,
+      lastRead,
+      shelf_row,
+      shelf_col,
+      shelf_position,
+      progress,
+      bookmarks,
+      hideBookmarkTabs,
+      ...look
+    } = rec;
+    let file: string | undefined;
+    if (fileData && fileData.byteLength > 0) {
+      file = `files/${safeName(rec.uuid)}.${isPdfBuffer(fileData) ? 'pdf' : 'epub'}`;
+      zip.add(file, fileData);
     }
-    const uuidSet = new Set(books.map((b) => b.uuid));
-    const annotations = options.withNotes ? (await db.annotations.toArray()).filter((a) => uuidSet.has(a.bookUuid)) : [];
-    const library: BackupLibrary = {
-      format: BACKUP_FORMAT,
-      version: BACKUP_VERSION,
-      ...(options.app ? { app: options.app } : {}),
-      createdAt: now.toISOString(),
-      books,
-      closet: null,
-      settings: {},
-      annotations,
-      parcel: { to: options.to.trim(), withNotes: options.withNotes, ...(options.stamps ? { stamps: options.stamps.map((s) => ({ ...s })) } : {}) },
-    };
-    zip.add(LIBRARY_ENTRY, JSON.stringify(library));
-    return { blob: zip.finish(PARCEL_MIME), books: books.length };
-  } catch (e) {
-    if (e instanceof ZipError && e.code === 'too-big') throw new BackupError('too-big');
-    throw e;
+    const personal = options.withNotes
+      ? {
+          progress,
+          lastRead: new Date(new Date(lastRead).getTime() || now.getTime()).toISOString(),
+          ...(bookmarks ? { bookmarks } : {}),
+          ...(hideBookmarkTabs ? { hideBookmarkTabs } : {}),
+        }
+      : // «читали» на початку епохи: у того, в кого книжка вже є, посилка нічого не перепише
+        { progress: 0, lastRead: new Date(0).toISOString() };
+    books.push({ ...look, ...personal, ...(file ? { file } : {}) });
+    options.onProgress?.(i + 1, ordered.length);
   }
+  const uuidSet = new Set(books.map((b) => b.uuid));
+  const annotations = options.withNotes ? (await db.annotations.toArray()).filter((a) => uuidSet.has(a.bookUuid)) : [];
+  const library: BackupLibrary = {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    ...(options.app ? { app: options.app } : {}),
+    createdAt: now.toISOString(),
+    books,
+    closet: null,
+    settings: {},
+    annotations,
+    parcel: { to: options.to.trim(), withNotes: options.withNotes, ...(options.stamps ? { stamps: options.stamps.map((s) => ({ ...s })) } : {}) },
+  };
+  zip.add(LIBRARY_ENTRY, JSON.stringify(library));
+  return { blob: zip.finish(PARCEL_MIME), books: books.length };
 }
 
 /** Ім'я адресата, придатне для назви файлу (без \ / : * ? " < > | і керівних символів) */

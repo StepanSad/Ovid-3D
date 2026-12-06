@@ -1,4 +1,5 @@
 import type { GuideKeys } from '../controls/controls';
+import { formatSize } from './size';
 
 export const en = {
   common: {
@@ -184,6 +185,10 @@ export const en = {
     save: 'Save a backup',
     saving: (done: number, total: number) => (total ? `Packing the backup… ${done} of ${total}` : 'Packing the backup…'),
     saved: (n: number) => `Backup packed (${n === 1 ? '1 book' : `${n} books`}) — choose where to save the file.`,
+    writing: (received: number, total: number) =>
+      total > 0 ? `Writing the file… ${formatSize(received, 'en')} of ${formatSize(total, 'en')}` : `Writing the file… ${formatSize(received, 'en')}`,
+    written: (size: number) => `The file is saved (${formatSize(size, 'en')}).`,
+    cancelled: 'Saving was cancelled — no file was written.',
     empty: 'The bookcase is empty — nothing to back up yet.',
     restore: 'Restore…',
     reading: 'Reading the backup…',
@@ -200,7 +205,9 @@ export const en = {
     errIsParcel: 'This is a parcel with books, not a backup — open it through «?» → «Receive a parcel».',
     errNewer: 'This backup was made by a newer Ovid — update the app first.',
     errCorrupt: 'The file is damaged.',
-    errTooBig: 'The library is too big for one file (over 4 GB).',
+    errNoSpace: (free: number, need: number, drive?: string) =>
+      `Not enough space on the disk${drive ? ` ${drive}` : ''} — ${formatSize(free, 'en')} free, at least ${formatSize(need, 'en')} needed for the backup. Free up some space and try again.`,
+    errWrite: 'The file could not be written — check the free space on the disk and try again.',
     errFailed: (message: string) => `It did not work: ${message}`,
     filePrefix: 'Ovid-library',
   },
@@ -254,7 +261,6 @@ export const en = {
     errIsBackup: 'This is a library backup, not a parcel. Restore it through «?» → «Library backup».',
     errNewer: 'This parcel was packed by a newer Ovid — update the app first.',
     errCorrupt: 'The parcel file is damaged.',
-    errTooBig: 'The parcel is too big for one file (over 4 GB).',
     errFailed: (message: string) => `Something went wrong: ${message}`,
     done: 'OK',
     fileNamePrefix: 'Parcel',

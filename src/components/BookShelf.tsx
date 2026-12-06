@@ -875,7 +875,6 @@ export const BookShelf: React.FC<BookShelfProps> = ({ onSelectBook }) => {
       if (e instanceof BackupError) {
         if (e.code === 'not-backup') return p.errNotParcel;
         if (e.code === 'newer') return p.errNewer;
-        if (e.code === 'too-big') return p.errTooBig;
         return p.errCorrupt;
       }
       return p.errFailed(e instanceof Error ? e.message : String(e));

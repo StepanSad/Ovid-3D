@@ -3,6 +3,8 @@
  * розширення різні, щоб копію не переплутати з посилкою) — оригінальні файли книжок, записи книжок (місце читання, закладки,
  * оформлення, місце на полиці), шафа (ряди, перегородки, підписи) і налаштування (тема полиці, шпалери, мова,
  * швидкість читання). Кеш розібраних сторінок не кладемо: він перебудується, коли книжку відкриють.
+ * Бібліотека може бути й понад 4 ГБ (ZIP64, zip.ts); поки копія збирається, стежимо, щоб на диску профілю
+ * лишалося місце (exportLibrary).
  *
  * Відновлення нічого не видаляє і не перезаписує навмання:
  *   • книжки, якої немає, — додаємо (разом із файлом; книжку без файлу в копії пропускаємо);
@@ -54,10 +56,20 @@ export interface BackupLibrary {
   };
 }
 
-export type BackupErrorCode = 'not-backup' | 'newer' | 'corrupt' | 'too-big';
+export type BackupErrorCode = 'not-backup' | 'newer' | 'corrupt' | 'no-space';
+
+/** Чого бракує на диску: скільки вільно, скільки потрібно щонайменше, який це диск («C:») */
+export interface SpaceShortage {
+  free: number;
+  need: number;
+  drive?: string;
+}
 
 export class BackupError extends Error {
-  constructor(readonly code: BackupErrorCode) {
+  constructor(
+    readonly code: BackupErrorCode,
+    readonly space?: SpaceShortage
+  ) {
     super(`backup: ${code}`);
     this.name = 'BackupError';
   }
@@ -95,51 +107,91 @@ export const BACKUP_EXT = 'ovbak';
 /** Тип Blob копії: нейтральний, щоб браузер не дописав до назви розширення архіву */
 const BACKUP_MIME = 'application/octet-stream';
 
-/** Уся бібліотека одним файлом .ovbak; onProgress — після кожної книжки */
-export async function exportLibrary(
-  options: { app?: string; now?: Date; onProgress?: (done: number, total: number) => void } = {}
-): Promise<ExportResult> {
+/** Скільки вільного місця лишаємо на диску профілю, поки збираємо копію: повний диск ламає й саму базу книжок */
+export const KEEP_FREE_BYTES = 1024 * 1024 * 1024;
+/** Як часто, у байтах доданих книжок, дивимось на вільне місце */
+export const SPACE_CHECK_EVERY = 64 * 1024 * 1024;
+
+/** Вільне місце на диску, де лежить профіль програми (там Chromium тримає великий Blob копії) */
+export interface DiskSpace {
+  free: number;
+  /** Диск для повідомлення: «C:» */
+  drive?: string;
+}
+
+export interface ExportOptions {
+  app?: string;
+  now?: Date;
+  /** Після кожної книжки */
+  onProgress?: (done: number, total: number) => void;
+  /**
+   * Скільки місця вільно на диску профілю (null — не знаємо). Копія збирається у великий Blob, який Chromium може
+   * тримати на тому ж диску, а тоді вона ще лягає файлом: тож лишатися має щонайменше стільки, скільки вже зібрано,
+   * і ще гігабайт. Інакше зупиняємось із 'no-space', доки диск не заповнився.
+   */
+  freeSpace?: () => Promise<DiskSpace | null>;
+}
+
+/** Уся бібліотека одним файлом .ovbak */
+export async function exportLibrary(options: ExportOptions = {}): Promise<ExportResult> {
   const now = options.now ?? new Date();
+  const ensureSpace = async (written: number): Promise<void> => {
+    if (!options.freeSpace) return;
+    let space: DiskSpace | null = null;
+    try {
+      space = await options.freeSpace();
+    } catch {
+      /* не вдалося спитати — копію через це не зупиняємо */
+    }
+    if (!space || !Number.isFinite(space.free)) return;
+    const need = written + KEEP_FREE_BYTES;
+    if (space.free < need) throw new BackupError('no-space', { free: space.free, need, drive: space.drive });
+  };
+
+  await ensureSpace(0);
   const records = await db.books.toArray();
   const zip = new ZipWriter(now);
   const books: BackupBook[] = [];
-  try {
-    for (let i = 0; i < records.length; i++) {
-      const rec = records[i];
-      // по одній: важкі дані книжки читаємо, кладемо в архів і відпускаємо
-      const data = await db.bookData.get(rec.uuid);
-      const fileData = data?.fileData ?? rec.fileData;
-      const { id, fileData: legacyFile, parsedPages, toc, spineUrl, lastRead, ...light } = rec;
-      let file: string | undefined;
-      if (fileData && fileData.byteLength > 0) {
-        file = `files/${safeName(rec.uuid)}.${isPdfBuffer(fileData) ? 'pdf' : 'epub'}`;
-        zip.add(file, fileData);
-      }
-      books.push({ ...light, lastRead: new Date(time(lastRead) || now.getTime()).toISOString(), ...(file ? { file } : {}) });
-      options.onProgress?.(i + 1, records.length);
+  let sinceCheck = 0;
+  for (let i = 0; i < records.length; i++) {
+    const rec = records[i];
+    // по одній: важкі дані книжки читаємо, кладемо в архів і відпускаємо
+    const data = await db.bookData.get(rec.uuid);
+    const fileData = data?.fileData ?? rec.fileData;
+    const { id, fileData: legacyFile, parsedPages, toc, spineUrl, lastRead, ...light } = rec;
+    let file: string | undefined;
+    if (fileData && fileData.byteLength > 0) {
+      file = `files/${safeName(rec.uuid)}.${isPdfBuffer(fileData) ? 'pdf' : 'epub'}`;
+      zip.add(file, fileData);
+      sinceCheck += fileData.byteLength;
     }
-    const closetRecord = await db.closet.get(CLOSET_ID);
-    let closet: BackupLibrary['closet'] = null;
-    if (closetRecord) {
-      const { id, ...rest } = closetRecord;
-      closet = rest;
+    books.push({ ...light, lastRead: new Date(time(lastRead) || now.getTime()).toISOString(), ...(file ? { file } : {}) });
+    options.onProgress?.(i + 1, records.length);
+    if (sinceCheck >= SPACE_CHECK_EVERY) {
+      sinceCheck = 0;
+      await ensureSpace(zip.size);
     }
-    const library: BackupLibrary = {
-      format: BACKUP_FORMAT,
-      version: BACKUP_VERSION,
-      ...(options.app ? { app: options.app } : {}),
-      createdAt: now.toISOString(),
-      books,
-      closet,
-      settings: readSettings(),
-      annotations: await db.annotations.toArray(),
-    };
-    zip.add(LIBRARY_ENTRY, JSON.stringify(library));
-    return { blob: zip.finish(BACKUP_MIME), books: books.length };
-  } catch (e) {
-    if (e instanceof ZipError && e.code === 'too-big') throw new BackupError('too-big');
-    throw e;
   }
+  // підсумок: уся бібліотека вже в копії — місця має вистачити на неї всю
+  await ensureSpace(zip.size);
+  const closetRecord = await db.closet.get(CLOSET_ID);
+  let closet: BackupLibrary['closet'] = null;
+  if (closetRecord) {
+    const { id, ...rest } = closetRecord;
+    closet = rest;
+  }
+  const library: BackupLibrary = {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    ...(options.app ? { app: options.app } : {}),
+    createdAt: now.toISOString(),
+    books,
+    closet,
+    settings: readSettings(),
+    annotations: await db.annotations.toArray(),
+  };
+  zip.add(LIBRARY_ENTRY, JSON.stringify(library));
+  return { blob: zip.finish(BACKUP_MIME), books: books.length };
 }
 
 /** Назва файлу копії: «Ovid-бібліотека-2026-11-29.ovbak» */

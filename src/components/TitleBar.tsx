@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import './TitleBar.css';
 import type { AppInfo } from '../about/aboutInfo';
 import type { UpdateState } from '../updates/updateState';
+import type { DownloadState } from '../utils/downloadBlob';
 
 interface TitleBarProps {
   title?: string;
@@ -26,6 +27,10 @@ declare global {
       downloadUpdate?: () => Promise<UpdateState>;
       installUpdate?: () => Promise<boolean>;
       onUpdateState?: (callback: (state: UpdateState) => void) => () => void;
+      /** Скільки місця вільно на диску профілю (null — дізнатися не вдалося). */
+      getFreeSpace?: () => Promise<{ free: number; drive?: string } | null>;
+      /** Хід запису файлу, який користувач зберігає (public/download-report.js). */
+      onDownloadState?: (callback: (state: DownloadState) => void) => () => void;
     };
   }
 }

@@ -1,9 +1,11 @@
 // «Резервна копія бібліотеки» (меню «?»): зберегти всю бібліотеку одним файлом .ovbak або відновити з нього. Посилку
 // (.ovd) тут не відновлюємо — для неї «Отримати посилку».
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { BACKUP_EXT, BackupError, planImport, readBackup, type BackupContents, type ImportPlan, type ImportResult } from '../backup/libraryBackup';
+import { backupErrorText, writeText } from '../backup/backupText';
+import { BACKUP_EXT, planImport, readBackup, type BackupContents, type ImportPlan, type ImportResult } from '../backup/libraryBackup';
 import { saveLibraryBackup } from '../backup/saveBackup';
+import type { WriteState } from '../utils/downloadBlob';
 import { useBackdropClose } from './useBackdropClose';
 import './AboutDialog.css';
 
@@ -33,6 +35,22 @@ export function BackupDialog({ open, onClose, initial, onRestore, reload = () =>
   const { t } = useI18n();
   const b = t.backup;
   const [state, setState] = useState<State>({ step: 'idle' });
+  // що сталося з файлом після вікна «Зберегти як» (лише в програмі)
+  const [write, setWrite] = useState<WriteState | null>(null);
+  // «стежка» за записом файлу: save() кладе сюди функцію «перестати стежити», stop() викликає її (двічі — марно, не шкодить)
+  const watch = useMemo(() => {
+    let stopper: (() => void) | undefined;
+    return {
+      set: (fn: () => void) => {
+        stopper = fn;
+      },
+      stop: () => {
+        const fn = stopper;
+        stopper = undefined;
+        fn?.();
+      },
+    };
+  }, []);
   const docRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const busy = state.step === 'saving' || state.step === 'restoring' || state.step === 'reading';
@@ -42,18 +60,7 @@ export function BackupDialog({ open, onClose, initial, onRestore, reload = () =>
   }, [busy, onClose]);
   const backdrop = useBackdropClose(close);
 
-  const errorText = useCallback(
-    (e: unknown): string => {
-      if (e instanceof BackupError) {
-        if (e.code === 'not-backup') return b.errNotBackup;
-        if (e.code === 'newer') return b.errNewer;
-        if (e.code === 'too-big') return b.errTooBig;
-        return b.errCorrupt;
-      }
-      return b.errFailed(e instanceof Error ? e.message : String(e));
-    },
-    [b]
-  );
+  const errorText = useCallback((e: unknown): string => backupErrorText(b, e), [b]);
 
   /** Прочитати файл копії й показати, що відновиться (нічого ще не змінює) */
   const pick = useCallback(
@@ -79,10 +86,18 @@ export function BackupDialog({ open, onClose, initial, onRestore, reload = () =>
   pickRef.current = pick;
   useEffect(() => {
     if (!open) return;
+    watch.stop();
+    setWrite(null);
     setState({ step: 'idle' });
     if (initial) void pickRef.current(initial);
     docRef.current?.focus();
-  }, [open, initial]);
+  }, [open, initial, watch]);
+
+  // вікно закрили чи прибрали — за записом файлу більше не стежимо
+  useEffect(() => {
+    if (!open) watch.stop();
+  }, [open, watch]);
+  useEffect(() => () => watch.stop(), [watch]);
 
   useEffect(() => {
     if (!open) return;
@@ -99,10 +114,13 @@ export function BackupDialog({ open, onClose, initial, onRestore, reload = () =>
   if (!open) return null;
 
   const save = async () => {
+    watch.stop();
+    setWrite(null);
     setState({ step: 'saving', done: 0, total: 0 });
     try {
-      const { books } = await saveLibraryBackup(b.filePrefix, (done, total) => setState({ step: 'saving', done, total }));
-      setState({ step: 'saved', books });
+      const saved = await saveLibraryBackup(b.filePrefix, (done, total) => setState({ step: 'saving', done, total }), setWrite);
+      watch.set(saved.stop);
+      setState({ step: 'saved', books: saved.books });
     } catch (e) {
       setState({ step: 'error', message: errorText(e) });
     }
@@ -122,7 +140,8 @@ export function BackupDialog({ open, onClose, initial, onRestore, reload = () =>
       case 'saving':
         return b.saving(state.done, state.total);
       case 'saved':
-        return state.books > 0 ? b.saved(state.books) : b.empty;
+        if (state.books === 0) return b.empty;
+        return write ? writeText(b, write) : b.saved(state.books);
       case 'reading':
         return b.reading;
       case 'plan':
@@ -143,6 +162,8 @@ export function BackupDialog({ open, onClose, initial, onRestore, reload = () =>
   // шафа й налаштування з копії набувають чинності після перезавантаження сторінки
   const needsReload = state.step === 'done' && (state.result.closet || state.result.settings > 0);
   const text = status();
+  // не вдалося записати файл — теж помилка, а не підсумок
+  const failed = state.step === 'error' || (state.step === 'saved' && state.books > 0 && write?.state === 'failed');
 
   return (
     <div className="upload-modal-overlay about-overlay" {...backdrop}>
@@ -169,10 +190,15 @@ export function BackupDialog({ open, onClose, initial, onRestore, reload = () =>
         </div>
         {text && (
           <div className="about-row">
-            <div className={state.step === 'error' ? 'about-value backup-error' : 'about-value'} role={state.step === 'error' ? 'alert' : 'status'}>
+            <div className={failed ? 'about-value backup-error' : 'about-value'} role={failed ? 'alert' : 'status'}>
               {text}
             </div>
             {state.step === 'plan' && <div className="about-sub">{b.restoreRule}</div>}
+            {state.step === 'saved' && state.books > 0 && write?.state === 'written' && write.path && (
+              <div className="about-sub error-detail" data-testid="backup-path">
+                {write.path}
+              </div>
+            )}
           </div>
         )}
         <div className="about-actions">

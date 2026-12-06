@@ -2,8 +2,9 @@
 // лежать у базі, тож їх можна зберегти навіть тоді, коли полиця не намалювалась.
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { detectLocale, getMessages } from '../i18n';
-import { BackupError } from '../backup/libraryBackup';
+import { backupErrorText, writeText } from '../backup/backupText';
 import { saveLibraryBackup } from '../backup/saveBackup';
+import type { WriteState } from '../utils/downloadBlob';
 import './AboutDialog.css';
 
 type Save = { step: 'idle' } | { step: 'saving' } | { step: 'saved'; books: number } | { step: 'failed'; message: string };
@@ -17,10 +18,13 @@ interface Props {
 interface State {
   error: Error | null;
   save: Save;
+  /** Що сталося з файлом після вікна «Зберегти як» (лише в програмі) */
+  write: WriteState | null;
 }
 
 class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null, save: { step: 'idle' } };
+  state: State = { error: null, save: { step: 'idle' }, write: null };
+  private stopWrite?: () => void;
 
   static getDerivedStateFromError(error: unknown): Partial<State> {
     return { error: error instanceof Error ? error : new Error(String(error)) };
@@ -30,23 +34,34 @@ class ErrorBoundary extends Component<Props, State> {
     console.error('Помилка інтерфейсу:', error, info.componentStack);
   }
 
+  componentWillUnmount() {
+    this.stopWatching();
+  }
+
+  /** Перестати стежити за записом файлу (двічі — марно, не шкодить) */
+  private stopWatching() {
+    const stop = this.stopWrite;
+    this.stopWrite = undefined;
+    stop?.();
+  }
+
   private restart = () => (this.props.reload ?? (() => window.location.reload()))();
 
   private save = async () => {
     const t = getMessages(detectLocale());
-    this.setState({ save: { step: 'saving' } });
+    this.stopWatching();
+    this.setState({ save: { step: 'saving' }, write: null });
     try {
-      const { books } = await saveLibraryBackup(t.backup.filePrefix);
-      this.setState({ save: { step: 'saved', books } });
+      const saved = await saveLibraryBackup(t.backup.filePrefix, undefined, (write) => this.setState({ write }));
+      this.stopWrite = saved.stop;
+      this.setState({ save: { step: 'saved', books: saved.books } });
     } catch (e) {
-      const message =
-        e instanceof BackupError && e.code === 'too-big' ? t.backup.errTooBig : t.backup.errFailed(e instanceof Error ? e.message : String(e));
-      this.setState({ save: { step: 'failed', message } });
+      this.setState({ save: { step: 'failed', message: backupErrorText(t.backup, e) } });
     }
   };
 
   render() {
-    const { error, save } = this.state;
+    const { error, save, write } = this.state;
     if (!error) return this.props.children;
     // клас не може викликати useI18n — мову беремо напряму: екран рідкісний, реактивність не потрібна
     const t = getMessages(detectLocale());
@@ -66,9 +81,19 @@ class ErrorBoundary extends Component<Props, State> {
           </div>
           {save.step !== 'idle' && (
             <div className="about-row">
-              <div className={save.step === 'failed' ? 'about-value backup-error' : 'about-value'} role="status">
-                {save.step === 'saving' ? t.backup.saving(0, 0) : save.step === 'saved' ? t.backup.saved(save.books) : save.message}
+              <div
+                className={save.step === 'failed' || (save.step === 'saved' && write?.state === 'failed') ? 'about-value backup-error' : 'about-value'}
+                role="status"
+              >
+                {save.step === 'saving'
+                  ? t.backup.saving(0, 0)
+                  : save.step === 'saved'
+                    ? write
+                      ? writeText(t.backup, write)
+                      : t.backup.saved(save.books)
+                    : save.message}
               </div>
+              {save.step === 'saved' && write?.state === 'written' && write.path && <div className="about-sub error-detail">{write.path}</div>}
             </div>
           )}
           <div className="about-actions">

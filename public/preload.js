@@ -19,6 +19,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   checkForUpdates: () => ipcRenderer.invoke('update-check'),
   downloadUpdate: () => ipcRenderer.invoke('update-download'),
   installUpdate: () => ipcRenderer.invoke('update-install'),
+  getFreeSpace: () => ipcRenderer.invoke('disk-free-space'),
+  onDownloadState: (callback) => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on('download-state', handler);
+    return () => {
+      ipcRenderer.removeListener('download-state', handler);
+    };
+  },
   onUpdateState: (callback) => {
     const handler = (_event, state) => callback(state);
     ipcRenderer.on('update-state', handler);

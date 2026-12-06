@@ -153,6 +153,80 @@ describe('library backup', () => {
     expect(localStorage.getItem('ovid_wallpaper')).toBe('damask');
   });
 
+  describe('free disk space while packing', () => {
+    const GIB = 1024 * 1024 * 1024;
+    const MIB = 1024 * 1024;
+
+    async function failure(p: Promise<unknown>): Promise<{ code?: string; space?: { free: number; need: number; drive?: string } } | undefined> {
+      try {
+        await p;
+      } catch (e) {
+        return e as { code?: string; space?: { free: number; need: number; drive?: string } };
+      }
+      return undefined;
+    }
+
+    async function twoBooks() {
+      const lib = await openFresh();
+      await lib.db.books.add(bookRecord('a', '2026-11-20T10:00:00Z') as any);
+      await lib.db.books.add(bookRecord('b', '2026-11-21T10:00:00Z') as any);
+      await lib.db.bookData.put({ uuid: 'a', fileData: fileOf(3) });
+      await lib.db.bookData.put({ uuid: 'b', fileData: fileOf(5, 5000) });
+      return lib;
+    }
+
+    it('stops before reading any book when the disk is nearly full, and says how much is missing', async () => {
+      const lib = await twoBooks();
+      const progress: number[] = [];
+      const err = await failure(lib.exportLibrary({ onProgress: (d) => progress.push(d), freeSpace: async () => ({ free: 300 * MIB, drive: 'C:' }) }));
+      expect(err?.code).toBe('no-space');
+      expect(err?.space).toEqual({ free: 300 * MIB, need: GIB, drive: 'C:' });
+      expect(progress).toEqual([]);
+    });
+
+    it('wants room for the whole copy plus a gigabyte, and checks that once every book is in', async () => {
+      const lib = await twoBooks();
+      // для самого початку (гігабайт) місця вистачає, а для готової копії (3000 + 5000 байтів і заголовки) — ні
+      const err = await failure(lib.exportLibrary({ freeSpace: async () => ({ free: GIB + 1000, drive: 'D:' }) }));
+      expect(err?.code).toBe('no-space');
+      expect(err?.space?.free).toBe(GIB + 1000);
+      expect(err?.space?.drive).toBe('D:');
+      expect(err!.space!.need - GIB).toBeGreaterThanOrEqual(8000);
+      expect(err!.space!.need - GIB).toBeLessThan(9000);
+
+      const ok = await lib.exportLibrary({ freeSpace: async () => ({ free: GIB + 20000 }) });
+      expect(ok.books).toBe(2);
+    });
+
+    it('looks again while the books go in, not only at the two ends', async () => {
+      const lib = await openFresh();
+      await lib.db.books.add(bookRecord('big', '2026-11-20T10:00:00Z') as any);
+      await lib.db.books.add(bookRecord('tail', '2026-11-21T10:00:00Z') as any);
+      await lib.db.bookData.put({ uuid: 'big', fileData: new ArrayBuffer(65 * MIB) });
+      await lib.db.bookData.put({ uuid: 'tail', fileData: fileOf(3) });
+      let calls = 0;
+      // перший раз місця вдосталь; після першої книжки (65 МБ — вже понад 64) воно «скінчилося»
+      const err = await failure(
+        lib.exportLibrary({
+          freeSpace: async () => {
+            calls++;
+            return { free: calls === 1 ? 10 * GIB : GIB + 1 };
+          },
+        })
+      );
+      expect(err?.code).toBe('no-space');
+      expect(err!.space!.need).toBeGreaterThan(GIB + 65 * MIB);
+      expect(calls).toBe(2);
+    });
+
+    it('carries on when the free space cannot be found out', async () => {
+      const lib = await twoBooks();
+      for (const freeSpace of [async () => null, async () => ({ free: Number.NaN }), async () => Promise.reject(new Error('statfs'))]) {
+        expect((await lib.exportLibrary({ freeSpace })).books).toBe(2);
+      }
+    });
+  });
+
   it('refuses files that are not an Ovid backup, newer formats and damaged copies', async () => {
     const lib = await openFresh();
     expect(await codeOf(lib.readBackup(new Blob(['не архів'])))).toBe('not-backup');

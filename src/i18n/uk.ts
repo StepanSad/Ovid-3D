@@ -1,5 +1,6 @@
 import type { GuideKeys } from '../controls/controls';
 import type { Messages } from './en';
+import { formatSize } from './size';
 
 /** «1 книжка», «3 книжки», «12 книжок» */
 function books(n: number): string {
@@ -194,6 +195,10 @@ export const uk: Messages = {
     save: 'Зберегти копію',
     saving: (done: number, total: number) => (total ? `Складаю копію… ${done} з ${total}` : 'Складаю копію…'),
     saved: (n: number) => `Копію зібрано (${books(n)}) — виберіть, куди зберегти файл.`,
+    writing: (received: number, total: number) =>
+      total > 0 ? `Записую файл… ${formatSize(received, 'uk')} з ${formatSize(total, 'uk')}` : `Записую файл… ${formatSize(received, 'uk')}`,
+    written: (size: number) => `Файл збережено (${formatSize(size, 'uk')}).`,
+    cancelled: 'Збереження скасовано — файл не записано.',
     empty: 'Полиця порожня — копіювати поки нічого.',
     restore: 'Відновити…',
     reading: 'Читаю копію…',
@@ -209,7 +214,9 @@ export const uk: Messages = {
     errIsParcel: 'Це посилка з книжками, а не резервна копія — відкрийте її через «?» → «Отримати посилку».',
     errNewer: 'Копію зроблено новішою версією Ovid — спершу оновіть програму.',
     errCorrupt: 'Файл пошкоджений.',
-    errTooBig: 'Бібліотека завелика для одного файлу (понад 4 ГБ).',
+    errNoSpace: (free: number, need: number, drive?: string) =>
+      `На диску${drive ? ` ${drive}` : ''} не вистачає місця — вільно ${formatSize(free, 'uk')}, а для копії потрібно щонайменше ${formatSize(need, 'uk')}. Звільніть місце й спробуйте ще раз.`,
+    errWrite: 'Файл не вдалося записати — перевірте вільне місце на диску й спробуйте ще раз.',
     errFailed: (message: string) => `Не вдалося: ${message}`,
     filePrefix: 'Ovid-бібліотека',
   },
@@ -262,7 +269,6 @@ export const uk: Messages = {
     errIsBackup: 'Це резервна копія бібліотеки, а не посилка. Відновити її можна через «?» → «Резервна копія бібліотеки».',
     errNewer: 'Посилку зібрано новішою версією Ovid — спершу оновіть програму.',
     errCorrupt: 'Файл посилки пошкоджено.',
-    errTooBig: 'Посилка завелика для одного файлу (понад 4 ГБ).',
     errFailed: (message: string) => `Не вдалося: ${message}`,
     done: 'Зрозуміло',
     fileNamePrefix: 'Посилка',

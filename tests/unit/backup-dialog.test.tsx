@@ -1,8 +1,9 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nProvider } from '../../src/i18n';
 import type { BackupContents } from '../../src/backup/libraryBackup';
+import type { WriteState } from '../../src/utils/downloadBlob';
 
 const saveLibraryBackup = vi.fn();
 const readBackup = vi.fn();
@@ -48,7 +49,85 @@ describe('library backup dialog', () => {
     open();
     fireEvent.click(screen.getByRole('button', { name: 'Зберегти копію' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Копію зібрано (7 книжок) — виберіть, куди зберегти файл.'));
-    expect(saveLibraryBackup).toHaveBeenCalledWith('Ovid-бібліотека', expect.any(Function));
+    expect(saveLibraryBackup).toHaveBeenCalledWith('Ovid-бібліотека', expect.any(Function), expect.any(Function));
+  });
+
+  describe('what happens to the file after «Зберегти як»', () => {
+    const GIB = 1024 * 1024 * 1024;
+
+    /** saveLibraryBackup, що віддає вікну свою «стежку»: тест сам повідомляє, як іде запис файлу */
+    async function saveAndWatch() {
+      const stop = vi.fn();
+      let write!: (w: WriteState) => void;
+      saveLibraryBackup.mockImplementation(async (_prefix: string, _progress: unknown, onWrite: (w: WriteState) => void) => {
+        write = onWrite;
+        return { books: 7, file: 'x.ovbak', stop };
+      });
+      const props = open();
+      fireEvent.click(screen.getByRole('button', { name: 'Зберегти копію' }));
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Копію зібрано'));
+      return { props, stop, write: (w: WriteState) => act(() => write(w)) };
+    }
+
+    it('shows how far the writing has got, and where the file ended up', async () => {
+      const { write } = await saveAndWatch();
+      write({ state: 'writing', received: 1.2 * GIB, total: 4.8 * GIB });
+      expect(screen.getByRole('status')).toHaveTextContent('Записую файл… 1,2 ГБ з 4,8 ГБ');
+      write({ state: 'written', path: 'D:/Копії/Ovid-бібліотека.ovbak', size: 4.8 * GIB });
+      expect(screen.getByRole('status')).toHaveTextContent('Файл збережено (4,8 ГБ).');
+      expect(screen.getByTestId('backup-path')).toHaveTextContent('D:/Копії/Ovid-бібліотека.ovbak');
+    });
+
+    it('says so when saving was cancelled', async () => {
+      const { write } = await saveAndWatch();
+      write({ state: 'cancelled' });
+      expect(screen.getByRole('status')).toHaveTextContent('Збереження скасовано — файл не записано.');
+      expect(screen.queryByTestId('backup-path')).toBeNull();
+    });
+
+    it('raises an alert when the file could not be written', async () => {
+      const { write } = await saveAndWatch();
+      write({ state: 'failed' });
+      expect(screen.getByRole('alert')).toHaveTextContent('Файл не вдалося записати — перевірте вільне місце на диску й спробуйте ще раз.');
+    });
+
+    it('stops watching the file when the dialog is closed, and shows nothing of it when opened again', async () => {
+      const stop = vi.fn();
+      let write!: (w: WriteState) => void;
+      saveLibraryBackup.mockImplementation(async (_prefix: string, _progress: unknown, onWrite: (w: WriteState) => void) => {
+        write = onWrite;
+        return { books: 7, file: 'x.ovbak', stop };
+      });
+      const dialog = (isOpen: boolean) => (
+        <I18nProvider>
+          <BackupDialog open={isOpen} onClose={vi.fn()} onRestore={vi.fn()} reload={vi.fn()} />
+        </I18nProvider>
+      );
+      const { rerender } = render(dialog(true));
+      fireEvent.click(screen.getByRole('button', { name: 'Зберегти копію' }));
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Копію зібрано'));
+      act(() => write({ state: 'writing', received: 10, total: 100 }));
+      expect(stop).not.toHaveBeenCalled();
+
+      rerender(dialog(false));
+      expect(stop).toHaveBeenCalledTimes(1);
+      rerender(dialog(true));
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Зберегти копію' })).toBeEnabled();
+      expect(stop).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('says how much room is missing when the disk is nearly full, and what to do', async () => {
+    const GIB = 1024 * 1024 * 1024;
+    saveLibraryBackup.mockRejectedValue(new BackupError('no-space', { free: 3.2 * GIB, need: 6.1 * GIB, drive: 'C:' }));
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Зберегти копію' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'На диску C: не вистачає місця — вільно 3,2 ГБ, а для копії потрібно щонайменше 6,1 ГБ. Звільніть місце й спробуйте ще раз.'
+      )
+    );
   });
 
   it('shows what a backup will restore first, restores on «Відновити», then restarts when the bookcase came from it', async () => {
